@@ -1,0 +1,84 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:lunch.ViewModels"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d" d:DesignWidth="1280" d:DesignHeight="720"
+        x:Class="lunch.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Icon="/Assets/avalonia-logo.ico"
+        Title="lunch"
+
+        TransparencyLevelHint="Transparent"
+        Background="Transparent"
+        CanResize="True">
+
+    <!-- Critical: Force full transparency -->
+    <Window.Background>
+        <SolidColorBrush Color="#00000000"/>
+    </Window.Background>
+
+    <Grid Background="Transparent">
+
+        <!-- Background Layer -->
+        <Grid Background="Transparent">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Center image -->
+                <Image Grid.Column="1"
+                       Source="/Assets/bg.png"
+                       Stretch="Uniform"
+                       MaxWidth="1100"
+                       HorizontalAlignment="Center"/>
+            </Grid>
+
+            <!-- Overlay layer -->
+            <Canvas ClipToBounds="False"
+                    IsHitTestVisible="False"
+                    Panel.ZIndex="100">
+
+                <!-- Left A -->
+                <Image Source="/Assets/A.png"
+                       Width="500"
+                       Canvas.Left="-120"
+                       Canvas.Top="100"/>
+
+                <!-- Right A -->
+                <Image Source="/Assets/A.png"
+                       Width="500"
+                       Canvas.Right="-120"
+                       Canvas.Top="100"/>
+
+            </Canvas>
+        </Grid>
+
+        <!-- Content Layer -->
+        <Grid Background="Transparent"
+              Grid.ColumnSpan="3"
+              RowDefinitions="Auto,*,Auto"
+              Margin="40">
+
+            <TextBlock Text="lunch"
+                       FontSize="28"
+                       FontWeight="Bold"
+                       HorizontalAlignment="Center"
+                       Foreground="White"
+                       Margin="0,30,0,0"/>
+
+            <Button Grid.Row="1"
+                    Content="Update"
+                    Command="{Binding PlayCommand}"
+                    Width="230"
+                    Height="70"
+                    FontSize="18"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"/>
+        </Grid>
+
+    </Grid>
+</Window>
