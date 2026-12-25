@@ -38,8 +38,11 @@ without having seen it pass.
 
 ## Working rules
 
-- One change per branch and pull request, small enough to review on a phone.
-- Never push to `main`.
+- Every change, however small, starts on a new branch from the latest `main` and
+  goes through a pull request. Never push to `main`.
+- One change per pull request, small enough to review on a phone.
+- When CI is green, stop and hand over. Artem reviews and merges. Never merge or
+  turn on auto-merge yourself.
 - A bug fix comes with a test that fails without it.
 - Don't refactor, rename or add packages beyond what the task needs.
 - If a change makes this file wrong, fix it in the same pull request.
