@@ -1,0 +1,45 @@
+# chesuya_manager ("lunch")
+
+Desktop launcher that installs and updates Minecraft modpacks. The first target
+is the `chesuya` pack, cloned from GitHub. C# / .NET 9, Avalonia 12,
+CommunityToolkit.Mvvm, LibGit2Sharp.
+
+## Commands
+
+- Build: `dotnet build lunch.sln`
+- Run: `dotnet run --project lunch`
+
+CI builds Debug and Release on every pull request. If you can't build locally
+(no NuGet access), say so and rely on CI. Never report a build as passing
+without having seen it pass.
+
+## Layout
+
+- `lunch/Domain/Sources`: where a modpack comes from (`Github`, `Folder`, ...)
+- `lunch/Domain/Data`: the input each source needs (`*Prerequisites`)
+- `lunch/Domain/Modpacks`: services that pick a source and load a modpack
+- `lunch/Persistence`: saves state to `.glek` files through a timed queue
+- `lunch/ViewModels`, `lunch/Views`: UI
+- `lunch/ServiceCollectionExtensions.cs`: dependency injection registrations
+
+## Conventions
+
+- Files under `Domain/` use the namespace `lunch.Models.*`, not `lunch.Domain.*`.
+  `ModpackSourceService` finds sources by the string `lunch.Models.Sources`, so
+  renaming that namespace breaks lookup at runtime, not at compile time.
+- Sources are matched by name: `Foo` in `Domain/Sources` implements
+  `IInstanceSource<FooPrerequisites>`, and `FooPrerequisites` in `Domain/Data`
+  implements `IInstanceLoadPrerequisites`.
+- Register new services in `ServiceCollectionExtensions` and inject them through
+  the constructor. Don't `new` them up inside other services.
+- Views use compiled bindings, so set `x:DataType`.
+- Git and file work must not block the UI thread. Use `AsyncRelayCommand`.
+- Never hardcode paths from one machine.
+
+## Working rules
+
+- One change per branch and pull request, small enough to review on a phone.
+- Never push to `main`.
+- A bug fix comes with a test that fails without it.
+- Don't refactor, rename or add packages beyond what the task needs.
+- If a change makes this file wrong, fix it in the same pull request.
