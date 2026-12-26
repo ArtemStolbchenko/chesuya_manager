@@ -13,3 +13,6 @@
 - [ ] It joins the server the friends play on.
 - [ ] It starts again with the internet switched off.
 - [ ] Whatever went wrong or felt odd is written down as new tickets.
+
+**How:** follow the walk-through in the description of
+[pull request 10](https://github.com/ArtemStolbchenko/chesuya_manager/pull/10), part 4.
