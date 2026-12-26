@@ -57,7 +57,7 @@ namespace lunch.Models.Packs
                 if (file.IsPlayers)
                 {
                     if (isMod)
-                        warnings.Add((file.Path, "The blueprint no longer has this file, but yours was kept."));
+                        warnings.Add((file.Path, $"The blueprint no longer has {file.Path}, but yours was kept."));
                 }
                 else if (Hash(target) == file.Sha1)
                 {
@@ -68,7 +68,7 @@ namespace lunch.Models.Packs
                 {
                     warnings.Add((
                         file.Path,
-                        "The blueprint no longer has this file, but it was kept because it was changed on this PC. "
+                        $"The blueprint no longer has {file.Path}, but it was kept because it was changed on this PC. "
                             + "Delete it if you don't need it."));
                 }
                 else
@@ -109,11 +109,11 @@ namespace lunch.Models.Packs
                         files.Add(file with { IsPlayers = true });
 
                         if (old is null)
-                            warnings.Add((file.Path, InTheWay));
+                            warnings.Add((file.Path, InTheWay(file.Path)));
                         else if (isMod)
                             warnings.Add((
                                 file.Path,
-                                "The blueprint has a new version of this file, but yours was kept because it isn't "
+                                $"The blueprint has a new version of {file.Path}, but yours was kept because it isn't "
                                     + "the one lunch installed. To get the blueprint's version, delete yours before "
                                     + "the next update."));
                         else
@@ -123,7 +123,7 @@ namespace lunch.Models.Packs
                 else if (Folders(file.Path).Any(f => File.Exists(Path.Combine(gameFolder, f)) && !removed.Contains(f)))
                 {
                     files.Add(file with { IsPlayers = true });
-                    warnings.Add((file.Path, InTheWay));
+                    warnings.Add((file.Path, InTheWay(file.Path)));
                 }
                 else if (old is not null && !isMod)
                 {
@@ -165,8 +165,8 @@ namespace lunch.Models.Packs
                 yield return path[..end];
         }
 
-        private const string InTheWay =
-            "The blueprint has a new file here, but you already had something of your own in that place. Yours "
+        private static string InTheWay(string path) =>
+            $"The blueprint now has {path}, but you already had something of your own in that place. Yours "
                 + "was kept, so the pack may not work like the blueprint's.";
 
         private static Kind KindOf(string path) => path.Split('/')[0].ToLowerInvariant() switch

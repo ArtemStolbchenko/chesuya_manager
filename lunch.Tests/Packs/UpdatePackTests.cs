@@ -155,6 +155,7 @@ namespace lunch.Tests.Packs
             AssertGame((path, "mine"));
             var warning = Assert.Single(reported, e => e.Level == EventLevel.Warning);
             Assert.Equal((path, "chesuya"), (warning.File, warning.Pack));
+            Assert.Contains(path, warning.Message);
             await AssertUpToDateAsync();
 
             // It never becomes lunch's.
