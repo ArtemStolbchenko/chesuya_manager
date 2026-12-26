@@ -18,6 +18,7 @@ Not planned: Microsoft login, other operating systems, public distribution.
 - **Blueprint**: a modpack as listed in a source, before it is installed.
 - **Pack**: a modpack installed on one PC, with that player's worlds and changes.
 - **Source**: where blueprints come from, such as a GitHub repo or a folder.
+- **Destination**: where an export goes, such as a folder or a GitHub repo.
 
 In the code today, `Modpack` is closest to a blueprint and `Installation` to a
 pack.
@@ -111,7 +112,8 @@ Minecraft, loaders, Java, mods, shader packs and texture packs all come through
 this one module. It is given a file's hash and the places to get it from, and
 tries these until one of them delivers a file with that hash:
 
-1. **This PC**: other packs, lunch's shared folder, XMCL and `.minecraft`.
+1. **Nearby**: other packs, lunch's shared folder, XMCL, `.minecraft`, and files
+   stored next to the blueprint, such as in a full copy on a flash drive.
 2. **The places listed under `from`**, in the order they are written.
 3. **Lookup by hash**: services that can find a file by its hash alone, such as
    Modrinth. This can save a file even when every listed place is gone.
@@ -152,6 +154,10 @@ replaceable part that sets up one kind of loader. For example, NeoForge for 1.20
 is published under a different name than all later versions. Only the NeoForge part
 knows that.
 
+Some installers have steps that download a file by themselves. lunch does those
+steps itself, through `Downloads`. Otherwise they would skip the checks and break
+offline use.
+
 ### What both guarantee
 
 - **Nothing unchecked is used.** Every file must match its known hash.
@@ -184,7 +190,7 @@ unknown `type` or changed format before a friend runs into it. It never blocks a
 
 Only what Chesuya needs:
 
-- **Places**: this PC, and the default handler for plain web addresses. That covers
+- **Places**: nearby files, and the default handler for plain web addresses. That covers
   direct links to files on Modrinth and GitHub.
 - **Loader**: NeoForge for Minecraft 1.20.1.
 - **Java**: from Mojang.
@@ -201,6 +207,50 @@ Only what Chesuya needs:
 | Ready-made launch profile | Fabric, Quilt |
 | Old installer or zip | Forge for older Minecraft |
 | Already installed version folder | Anything else, including loaders that don't exist yet |
+
+## Event log
+
+lunch keeps a history of what it did and what went wrong, in plain words, so that
+nothing happens behind the player's back. Every part of lunch reports to it. An
+event says when it happened, which pack and file it was about, and one of these:
+
+| Level | Meaning | Example |
+|---|---|---|
+| Info | Normal work | Chesuya was updated, 3 mods added |
+| Warning | It worked, but not as intended | A mod came from its second place, because the first is of an unknown kind |
+| Problem | Something stopped, why, and what to do about it | A mod couldn't be found in any of its 3 places |
+
+- **The log alone isn't loud enough.** An action that ends with a warning or problem
+  says so in the window right away, with a way to open the details.
+- The log can be opened in lunch, is saved on the PC, and can be copied to send to
+  someone who helps. lunch never sends it anywhere by itself.
+
+## Working without internet
+
+Everything that is already on the PC must work without internet: starting packs,
+importing, exporting to a folder, and installing from a full copy.
+
+### Built in from the start
+
+- **One way out.** All internet access goes through one module, `Network`. That
+  includes blueprint repos and anything an installer wants to download. A test
+  fails if any other code opens a connection.
+- **"No internet" is a normal answer.** Everything that uses `Network` must handle
+  it with a clear message, not a crash or a long wait.
+- **Starting lunch never waits for the internet.** Checks run in the background.
+- **Every source, handler and destination says whether it needs the internet.** A
+  folder or flash drive doesn't.
+
+### Later: autonomous mode
+
+- When lunch notices there is no internet, it offers to switch to autonomous mode.
+  One server that doesn't answer isn't enough, several unrelated ones are. The
+  player can also switch it on by hand.
+- While it is on, `Network` refuses everything at once, so nothing waits or
+  retries. The window shows that the mode is on, and why some buttons are off.
+- The player can switch back at any time. The one exception to the silence is a
+  tiny check every few minutes. When the internet is back, lunch offers to switch
+  back, but never does it by itself. The check can be turned off.
 
 ## Folders on the PC
 
@@ -250,7 +300,7 @@ Worlds are copied by default, with an option to skip them.
 every file lunch put there. That record is how lunch tells its own files from
 the player's.
 
-**Update.** At startup, lunch checks the source. If the blueprint changed, it
+**Update.** At startup, lunch checks the source in the background. If the blueprint changed, it
 shows an Update button. It never forces an update, and if the source can't be
 reached, Play still works.
 
@@ -278,36 +328,62 @@ the pack as it was.
 
 ## Flow 4: export (later)
 
-Publish a pack as a blueprint. It must never include the Minecraft jar, worlds
-or the username. Undecided: how friends get write access. With one shared token,
-anyone holding it can overwrite or delete every blueprint.
+Take a pack somewhere else. What is exported and where it goes are separate
+choices.
+
+| What | Contains | Installing it |
+|---|---|---|
+| **Blueprint** | `blueprint.json` and `files/` | Needs internet for the rest |
+| **Full copy** | A blueprint plus everything else: Minecraft, loader, Java, all mods, and lunch itself | Works on a PC without internet |
+
+**Where** is a destination, with one handler per kind, like in `Downloads`. A folder
+comes first, which also covers flash drives. GitHub and others come later.
+
+- **Whatever an export writes, a source can read.** A folder exported on one PC is a
+  blueprint source on another. That is why the source and the destination of a kind
+  are built to match.
+- **A full copy can only go to a folder or drive**, and is meant for your own
+  computers. It contains the Minecraft jar, and Mojang's terms don't allow giving
+  that to others. Destinations on the internet only accept blueprints.
+- A blueprint never contains worlds or the username. A full copy asks whether to
+  take worlds and your own changes along.
+
+Undecided:
+
+- How friends get write access to GitHub. With one shared token, anyone holding it
+  can overwrite or delete every blueprint.
+- How a world played on another computer gets back into the original pack.
 
 ## Plan
 
-One or more small pull requests each, in this order. Steps 1 to 10 make the first
+One or more small pull requests each, in this order. Steps 1 to 11 make the first
 usable version.
 
 1. Test project, plus reading and checking `blueprint.json`
 2. Read `from` and `downloads` in `blueprint.json`
-3. Download and refresh a blueprint repo
-4. `Downloads`: the module, this PC, the default handler and the failure tests
-5. Install and update a pack's files, following the table above
-6. Fix saving, and use it for the username and selected pack
-7. `GameFiles`: complete vanilla Minecraft with Java, plus the weekly job
-8. `GameFiles`: NeoForge for 1.20.1
-9. Start the game with a username
-10. Connect it all to the window: pack list, username, Update, Play
+3. The event log, and `Network` as the only way to the internet
+4. Blueprint sources: a folder, then a GitHub repo
+5. `Downloads`: the module, nearby files, the default handler and the failure tests
+6. Install and update a pack's files, following the table above
+7. Fix saving, and use it for the username and selected pack
+8. `GameFiles`: complete vanilla Minecraft with Java, plus the weekly job
+9. `GameFiles`: NeoForge for 1.20.1
+10. Start the game with a username
+11. Connect it all to the window: pack list, username, Update, Play, event log
 
 After that:
 
-11. Handlers for Google Drive and for lookup by hash on Modrinth
-12. Create a new pack
-13. Import from XMCL
-14. Import from `.minecraft`
-15. More loaders and handlers, when someone needs them
+12. Handlers for Google Drive and for lookup by hash on Modrinth
+13. Create a new pack
+14. Export to a folder or flash drive: first a blueprint, then a full copy
+15. Import from XMCL
+16. Import from `.minecraft`
+17. Autonomous mode
+18. Export to GitHub and other destinations
+19. More loaders and handlers, when someone needs them
 
 The CmlLib.Core library (MIT) may be used inside `GameFiles` and for starting the
-game, but never outside those two places, so it can be replaced. Step 9 needs a
+game, but never outside those two places, so it can be replaced. Step 10 needs a
 real test on Windows.
 
 Blueprints live in the `chesuya` repo during testing and move to a new repo
