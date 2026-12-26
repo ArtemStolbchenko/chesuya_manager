@@ -46,7 +46,7 @@ blueprints/
   "description": "Main pack",
   "minecraft": {
     "version": "1.20.1",
-    "sha1": "<hash of the game jar>",
+    "sha1": "<hash of Mojang's version file>",
     "from": [{ "url": "<its official address>" }]
   },
   "loader": {
@@ -71,6 +71,8 @@ blueprints/
 ```
 
 - The folder name is the blueprint's permanent id. `name` can change freely.
+- `minecraft` points at Mojang's version file, not at the jar. That file lists the
+  hash of the jar, every library and the assets, so one hash locks them all.
 - `formatVersion`, `name` and `minecraft` are required. No `loader` means
   vanilla. Everything under `files/` is optional.
 - lunch fills in addresses and hashes when a blueprint is created. Nobody types
@@ -93,8 +95,8 @@ A pack must keep running on exactly the Minecraft and loader it was built with.
 - lunch gets a game version from the official servers in three cases only:
   creating a pack, changing a pack's versions by hand, and installing or
   repairing a pack that needs a jar this PC doesn't have.
-- Versions are always exact, never "latest". Each download must match the hash
-  in the blueprint, or lunch stops and says so.
+- Versions are always exact, never "latest". Each download must match a hash
+  that follows from the blueprint, or lunch stops and says so.
 - Play never downloads or changes a game version. If files are missing or
   damaged, it offers Repair, which restores the same version.
 
@@ -356,8 +358,8 @@ Undecided:
 
 ## Plan
 
-One or more small pull requests each, in this order. Steps 1 to 11 make the first
-usable version.
+Steps 1 to 11 make the first usable version. They are split into tickets in
+`.scratch/first-version/`, which also decide the order.
 
 1. Test project, plus reading and checking `blueprint.json`
 2. Read `from` and `downloads` in `blueprint.json`

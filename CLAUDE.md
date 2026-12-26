@@ -8,6 +8,10 @@ called lunch. Chesuya is one modpack, the first one it is tested with. C# /
 before working on a feature. If the spec turns out wrong or unclear, ask instead
 of guessing.
 
+Tickets are markdown files, one per ticket, in `.scratch/<feature>/issues/`. The
+`README.md` next to them has the order, the critical path and what each status
+means. Work on one ticket at a time and update its status and checkboxes.
+
 ## Commands
 
 - Build: `dotnet build lunch.sln`
