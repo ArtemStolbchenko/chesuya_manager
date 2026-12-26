@@ -1,3 +1,4 @@
+using lunch.Languages;
 using lunch.Models.Blueprints;
 using lunch.Models.Internet;
 using System;
@@ -26,11 +27,10 @@ namespace lunch.Models.Games
             var list = await network.ReadTextAsync(MinecraftList).ConfigureAwait(false);
             using var stream = new MemoryStream(Encoding.UTF8.GetBytes(list));
 
-            return MojangFiles.Read(stream, "Mojang's list of versions", root =>
+            return MojangFiles.Read(stream, Texts.Now.MojangVersionList, root =>
             {
                 var found = root.RequiredList("versions").FirstOrDefault(v => v.RequiredText("id") == version)
-                    ?? throw new GameFilesException(
-                        $"Mojang doesn't know a Minecraft {version}. Correct the version and try again.");
+                    ?? throw new GameFilesException(Texts.Now.MinecraftUnknown(version));
 
                 return new LockedVersion(
                     version,
@@ -43,8 +43,7 @@ namespace lunch.Models.Games
         public async Task<LoaderVersion> FindLoaderAsync(string type, string version, string minecraftVersion)
         {
             var loader = loaders.FirstOrDefault(l => l.Type == type)
-                ?? throw new GameFilesException(
-                    $"This version of lunch can't install the loader \"{type}\". Get a newer lunch and try again.");
+                ?? throw new GameFilesException(Texts.Now.LoaderNotInstallable(type));
 
             if (loader.WhyRefused(minecraftVersion) is { } reason)
                 throw new GameFilesException(reason);
@@ -60,16 +59,13 @@ namespace lunch.Models.Games
             catch (NetworkException e) when (!e.MayPass)
             {
                 throw new GameFilesException(
-                    $"The installer of {type} {version} for Minecraft {minecraftVersion} can't be found. Check the "
-                        + $"version and try again. Its address would be {address}. Reason: {e.Message}",
-                    e);
+                    Texts.Now.InstallerNotFound(type, version, minecraftVersion, address.ToString(), e.Message), e);
             }
 
             return sha1.Length == 40 && sha1.All(char.IsAsciiHexDigit)
                 ? new LoaderVersion(
                     type, version, new LockedFile(sha1.ToLowerInvariant(), [new WebPlace(address)]))
-                : throw new GameFilesException(
-                    $"The server of {type} didn't give a usable hash for version {version}. Try again later.");
+                : throw new GameFilesException(Texts.Now.NoUsableHash(type, version));
         }
     }
 }

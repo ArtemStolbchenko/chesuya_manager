@@ -1,3 +1,4 @@
+using lunch.Languages;
 using lunch.Models.Blueprints;
 using System.Collections.Generic;
 using System.IO;
@@ -26,16 +27,10 @@ namespace lunch.Models.Packs
         public string BackupsFolder => Path.Combine(Folder, "backups");
 
         /// <summary>Why the player can't play it, or null if they can.</summary>
-        public string? Problem => Missing is not { } missing
-            ? null
-            : $"This pack can't be played, because an older lunch installed it without {missing}. Move its folder "
-                + $"\"{Folder}\" somewhere else, press Look again, and install it again. Its worlds stay in the "
-                + "folder you moved, under \"game\\saves\".";
-
-        private string? Missing => Record switch
+        public string? Problem => Record switch
         {
-            { HasMinecraft: false } => "Minecraft",
-            { Loader: { } loader, HasLoader: false } => $"its loader, {loader.Type}",
+            { HasMinecraft: false } => Texts.Now.PackWithoutMinecraft(Folder),
+            { Loader: { } loader, HasLoader: false } => Texts.Now.PackWithoutLoader(loader.Type, Folder),
             _ => null,
         };
     }

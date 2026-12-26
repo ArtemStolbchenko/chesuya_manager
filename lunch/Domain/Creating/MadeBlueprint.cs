@@ -1,4 +1,6 @@
+using lunch.Languages;
 using lunch.Models.Blueprints;
+using lunch.Models.Games;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -38,12 +40,19 @@ namespace lunch.Models.Creating
         IReadOnlyList<MadeSection> ToCheck,
         IReadOnlyList<MadeSection> Others)
     {
-        public string Summary =>
-            $"{Blueprint.Name} is now a blueprint in \"{Folder}\". It uses Minecraft {Blueprint.Minecraft.Version}"
-                + (Blueprint.Loader is { } loader ? $" with NeoForge {loader.Version}" : " without a loader")
-                + (Blueprint.MemoryMb is { } memory
-                    ? $" and {memory} MB of memory."
-                    : $" and lunch's usual {Games.StartCommand.UsualMemoryMb} MB of memory. For another amount, add "
-                        + "\"memoryMb\" to its blueprint.json.");
+        public string Summary
+        {
+            get
+            {
+                var minecraft = Blueprint.Minecraft.Version;
+                var versions = Blueprint.Loader is { } loader
+                    ? Texts.Now.MinecraftWith(minecraft, "NeoForge", loader.Version)
+                    : Texts.Now.MinecraftWithout(minecraft);
+
+                return Blueprint.MemoryMb is { } memory
+                    ? Texts.Now.MadeWithMemory(Blueprint.Name, Folder, versions, memory)
+                    : Texts.Now.MadeWithUsualMemory(Blueprint.Name, Folder, versions, StartCommand.UsualMemoryMb);
+            }
+        }
     }
 }

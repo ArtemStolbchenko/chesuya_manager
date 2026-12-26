@@ -1,3 +1,4 @@
+using lunch.Languages;
 using lunch.Models.Events;
 using lunch.Models.Internet;
 using lunch.Persistence;
@@ -151,7 +152,7 @@ namespace lunch.Models.Sources
             Save(folder, latest);
 
             if (latest.Commit is not null && latest.Commit != known?.Commit)
-                eventLog.Info($"The newest blueprints were fetched from {address}.");
+                eventLog.Info(Texts.Now.BlueprintsFetched(address));
 
             return latest;
         }
@@ -209,13 +210,10 @@ namespace lunch.Models.Sources
         {
             if (latest is null || (latest.Commit is not null && !HasFiles(folder, latest)))
             {
-                throw new SourceUnavailableException(
-                    $"The blueprints can't be fetched from {address}. {reason} Look again later, or choose a "
-                        + "folder that has blueprints in it.");
+                throw new SourceUnavailableException(Texts.Now.BlueprintsNotFetched(address, reason));
             }
 
-            var note = $"lunch couldn't look for changes. {reason} "
-                + $"These blueprints are from {Age(now() - latest.CheckedAt)}.";
+            var note = Texts.Now.ChangesNotFound(reason, Age(now() - latest.CheckedAt));
 
             // Being offline is normal, so it doesn't need a warning at every start.
             if (isOffline)
@@ -228,16 +226,14 @@ namespace lunch.Models.Sources
 
         private static string Age(TimeSpan age) => age switch
         {
-            { TotalHours: < 1 } => "less than an hour ago",
-            { TotalHours: < 2 } => "an hour ago",
-            { TotalDays: < 1 } => $"{(int)age.TotalHours} hours ago",
-            { TotalDays: < 2 } => "a day ago",
-            _ => $"{(int)age.TotalDays} days ago",
+            { TotalHours: < 1 } => Texts.Now.LessThanAnHourAgo,
+            { TotalHours: < 2 } => Texts.Now.AnHourAgo,
+            { TotalDays: < 1 } => Texts.Now.HoursAgo((int)age.TotalHours),
+            { TotalDays: < 2 } => Texts.Now.ADayAgo,
+            _ => Texts.Now.DaysAgo((int)age.TotalDays),
         };
 
-        private void ReportDamage(string address) => eventLog.Warning(
-            $"The copy of {address} on this PC was damaged or changed, so lunch replaces it with a fresh one. "
-                + "Your installed packs aren't affected.");
+        private void ReportDamage(string address) => eventLog.Warning(Texts.Now.CopyReplaced(address));
 
         /// <summary>
         /// Removes the files of older versions. Only once, because an install may be reading a
@@ -276,7 +272,7 @@ namespace lunch.Models.Sources
             }
             catch (IOException e)
             {
-                throw new IOException($"Another lunch window may be doing that right now. Reason: {e.Message}", e);
+                throw new IOException(Texts.Now.OtherWindowIsLooking(e.Message), e);
             }
         }
 
@@ -287,7 +283,7 @@ namespace lunch.Models.Sources
             try
             {
                 return JsonSerializer.Deserialize<Latest>(File.ReadAllText(Path.Combine(folder, LatestFileName)))
-                    ?? throw new JsonException("The file is empty.");
+                    ?? throw new JsonException(Texts.Now.FileIsEmpty);
             }
             catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
             {

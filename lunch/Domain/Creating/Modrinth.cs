@@ -1,3 +1,4 @@
+using lunch.Languages;
 using lunch.Models.Blueprints;
 using lunch.Models.Internet;
 using System;
@@ -43,7 +44,7 @@ namespace lunch.Models.Creating
                 catch (Exception e) when (e is JsonException or FormatException or InvalidOperationException)
                 {
                     throw new NetworkException(
-                        $"It gave an answer that this version of lunch doesn't understand. {e.Message}", e, mayPass: false);
+                        Texts.Now.AnswerNotUnderstood(e.Message), e, mayPass: false);
                 }
             }
 

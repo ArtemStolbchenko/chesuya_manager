@@ -1,3 +1,4 @@
+using lunch.Languages;
 using lunch.Models.Blueprints;
 using lunch.Persistence;
 using System;
@@ -32,9 +33,7 @@ namespace lunch.Models.Sources
         {
             if (!Directory.Exists(folder))
             {
-                throw new SourceUnavailableException(
-                    $"The folder \"{folder}\" can't be found. If it is on another drive, connect that drive "
-                        + "and look again. Otherwise choose the folder again.");
+                throw new SourceUnavailableException(Texts.Now.FolderNotFound(folder));
             }
 
             try
@@ -50,10 +49,7 @@ namespace lunch.Models.Sources
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                throw new SourceUnavailableException(
-                    $"The folder \"{folder}\" can't be read. Check that lunch may open it, and look again. "
-                        + $"Reason: {e.Message}",
-                    e);
+                throw new SourceUnavailableException(Texts.Now.FolderNotRead(folder, e.Message), e);
             }
         }
 

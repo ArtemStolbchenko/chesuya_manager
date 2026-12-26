@@ -1,3 +1,4 @@
+using lunch.Languages;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -21,16 +22,17 @@ namespace lunch.Models.Creating
     /// </summary>
     internal sealed class FolderScan
     {
-        private const string Worlds = "worlds and backups";
-        private const string Pictures = "screenshots and recordings";
-        private const string Logs = "logs";
-        private const string Game = "Minecraft's own files";
-        private const string Cache = "made again by the game or its mods";
-        private const string Private = "says who plays, or where";
-        private const string Launcher = "belongs to the launcher";
+        private static readonly Func<Texts, string> Worlds = texts => texts.WorldsAndBackups;
+        private static readonly Func<Texts, string> Pictures = texts => texts.ScreenshotsAndRecordings;
+        private static readonly Func<Texts, string> Logs = texts => texts.Logs;
+        private static readonly Func<Texts, string> Game = texts => texts.MinecraftFiles;
+        private static readonly Func<Texts, string> Cache = texts => texts.MadeAgain;
+        private static readonly Func<Texts, string> Private = texts => texts.SaysWhoPlays;
+        private static readonly Func<Texts, string> Launcher = texts => texts.OfTheLauncher;
 
         // By path inside the game folder. Everything in a folder goes with it.
-        private static readonly Dictionary<string, string> LeftOutPaths = new(StringComparer.OrdinalIgnoreCase)
+        private static readonly Dictionary<string, Func<Texts, string>> LeftOutPaths =
+            new(StringComparer.OrdinalIgnoreCase)
         {
             ["saves"] = Worlds,
             ["backups"] = Worlds,
@@ -138,13 +140,13 @@ namespace lunch.Models.Creating
 
                 if (real is not { Exists: true })
                 {
-                    leftOut.Add((shownPath, "a link to something that is gone"));
+                    leftOut.Add((shownPath, Texts.Now.LinkToNothing));
                 }
                 else if (real is DirectoryInfo inner)
                 {
                     if (parents.Contains(inner.FullName))
                     {
-                        leftOut.Add((shownPath, "a link to a folder that it is in itself"));
+                        leftOut.Add((shownPath, Texts.Now.LinkInACircle));
                         continue;
                     }
 
@@ -163,20 +165,20 @@ namespace lunch.Models.Creating
         private static string? WhyLeftOut(string path, FileSystemInfo item)
         {
             if (LeftOutPaths.TryGetValue(path, out var reason))
-                return reason;
+                return reason(Texts.Now);
 
             var name = item.Name.ToLowerInvariant();
 
             if (item is DirectoryInfo)
-                return name is ".git" ? Cache : null;
+                return name is ".git" ? Cache(Texts.Now) : null;
 
             if (name.EndsWith(".log") || name.EndsWith(".log.gz") || name.StartsWith("hs_err_pid"))
-                return Logs;
+                return Logs(Texts.Now);
 
             if (name.EndsWith(".disabled") && path.StartsWith("mods/", StringComparison.OrdinalIgnoreCase))
-                return "a mod that is switched off";
+                return Texts.Now.ModSwitchedOff;
 
-            return name is "thumbs.db" or "desktop.ini" or ".ds_store" ? "made by the system" : null;
+            return name is "thumbs.db" or "desktop.ini" or ".ds_store" ? Texts.Now.OfTheSystem : null;
         }
     }
 }

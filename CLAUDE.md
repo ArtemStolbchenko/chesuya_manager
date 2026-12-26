@@ -56,6 +56,8 @@ without having seen it pass.
 - `lunch/Domain/Players`: what counts as a valid username, and the player id that belongs to it
 - `lunch/Persistence`: `Settings`, what lunch remembers between starts. To remember
   something new, add a property to `SettingsValues`
+- `lunch/Languages`: everything lunch says. `Texts` has it in English, and each other language is a class
+  that overrides all of it. To add a language, add its class and list it in `Language.All`
 - `lunch/ViewModels`, `lunch/Views`: UI
 - `lunch/ServiceCollectionExtensions.cs`: dependency injection registrations
 - `lunch.Tests`: tests, in folders that mirror `lunch/Domain` and the
@@ -66,6 +68,10 @@ without having seen it pass.
 - Files under `Domain/` use the namespace `lunch.Models.*`, not `lunch.Domain.*`.
 - Register new services in `ServiceCollectionExtensions` and inject them through
   the constructor. Don't `new` them up inside other services.
+- Never write words for players in the code or a view. Add them to `Texts` and every language, and use
+  `Texts.Now.Something`, or `{Binding Texts.Something, Source={x:Static lang:Language.Current}}` in a view.
+  Don't keep them in a constant or static field, because the language can change.
+- Tests run in English. One that switches the language belongs in `SwitchLanguageTests`, which runs alone.
 - Views use compiled bindings, so set `x:DataType`.
 - Git and file work must not block the UI thread. Use `AsyncRelayCommand`.
 - Never hardcode paths from one machine.

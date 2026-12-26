@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using lunch.Languages;
 using lunch.Models.Events;
 using System;
 using System.Collections.Generic;
@@ -35,7 +36,8 @@ namespace lunch.ViewModels
         private LogEvent? selectedEvent;
 
         [ObservableProperty]
-        private string copyLabel = "Copy all";
+        [NotifyPropertyChangedFor(nameof(CopyLabel))]
+        private bool isCopied;
 
         public EventLogViewModel(EventLog eventLog, RunOnUiThread runOnUiThread)
         {
@@ -46,9 +48,11 @@ namespace lunch.ViewModels
         /// <summary>Newest first.</summary>
         public ObservableCollection<LogEvent> Events { get; } = [];
 
+        public string CopyLabel => IsCopied ? Texts.Now.Copied : Texts.Now.CopyAll;
+
         public bool HasNotice => Notice is not null;
 
-        public string? MoreNoticesText => MoreNotices > 0 ? $"and {MoreNotices} more" : null;
+        public string? MoreNoticesText => MoreNotices > 0 ? Texts.Now.AndMore(MoreNotices) : null;
 
         /// <summary>Copies every event as text, oldest first.</summary>
         public async Task CopyAsync(Func<string, Task> copyToClipboard)
@@ -58,11 +62,11 @@ namespace lunch.ViewModels
             try
             {
                 await copyToClipboard(string.Join(Environment.NewLine, Events.Reverse().Select(e => e.ToText())));
-                CopyLabel = "Copied";
+                IsCopied = true;
             }
             catch (Exception exception)
             {
-                eventLog.Warning($"The event log couldn't be copied. Try again. Reason: {exception.Message}");
+                eventLog.Warning(Texts.Now.LogNotCopied(exception.Message));
             }
         }
 
@@ -82,9 +86,28 @@ namespace lunch.ViewModels
             MoreNotices = 0;
         }
 
+        /// <summary>
+        /// Shows everything in the language that lunch speaks now. Only the messages stay in the one they
+        /// were written in.
+        /// </summary>
+        public void ShowLanguage()
+        {
+            OnPropertyChanged(nameof(CopyLabel));
+            OnPropertyChanged(nameof(MoreNoticesText));
+
+            var (events, current) = (Events.ToList(), Notice);
+            Events.Clear();
+            Notice = null;
+
+            foreach (var logEvent in events)
+                Events.Add(logEvent);
+
+            Notice = current;
+        }
+
         private async Task OpenAt(LogEvent? logEvent)
         {
-            CopyLabel = "Copy all";
+            IsCopied = false;
             IsOpen = true;
             SelectedEvent = logEvent;
             DismissNotice();
@@ -105,7 +128,7 @@ namespace lunch.ViewModels
         private void Add(LogEvent logEvent)
         {
             Events.Insert(0, logEvent);
-            CopyLabel = "Copy all";
+            IsCopied = false;
 
             if (logEvent.Level == EventLevel.Info)
                 return;

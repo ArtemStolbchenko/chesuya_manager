@@ -12,7 +12,12 @@ using Xunit;
 
 namespace lunch.Tests.Downloading
 {
-    /// <summary>Fetches over a real connection, from a server that misbehaves.</summary>
+    /// <summary>
+    /// Fetches over a real connection, from a server that misbehaves. Runs alone, because the server is in this
+    /// process too: when other tests keep all threads busy, it can't answer within the short time limit.
+    /// </summary>
+    [CollectionDefinition(nameof(BadConnectionTests), DisableParallelization = true)]
+    [Collection(nameof(BadConnectionTests))]
     public sealed class BadConnectionTests : IDisposable
     {
         private static readonly DownloadLimits Limits =

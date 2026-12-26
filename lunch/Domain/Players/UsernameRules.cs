@@ -1,3 +1,4 @@
+using lunch.Languages;
 using System.Linq;
 
 namespace lunch.Models.Players
@@ -12,13 +13,13 @@ namespace lunch.Models.Players
         public static string? WhyRefused(string username)
         {
             if (!username.All(c => char.IsAsciiLetterOrDigit(c) || c == '_'))
-                return "A username can only have the letters A to Z, digits and underscores.";
+                return Texts.Now.UsernameLetters;
 
             if (username.Length < MinLength)
-                return $"A username needs at least {MinLength} characters.";
+                return Texts.Now.UsernameTooShort(MinLength);
 
             if (username.Length > MaxLength)
-                return $"A username can have at most {MaxLength} characters.";
+                return Texts.Now.UsernameTooLong(MaxLength);
 
             return null;
         }

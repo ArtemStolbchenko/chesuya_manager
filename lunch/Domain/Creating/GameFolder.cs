@@ -1,3 +1,4 @@
+using lunch.Languages;
 using System;
 using System.IO;
 using System.Linq;
@@ -36,8 +37,7 @@ namespace lunch.Models.Creating
             {
                 return folder with
                 {
-                    Problem = $"\"{path}\" doesn't look like a game folder. Choose the folder that has \"mods\" "
-                        + "and \"config\" in it.",
+                    Problem = Texts.Now.NotAGameFolder(path),
                 };
             }
 
@@ -88,8 +88,7 @@ namespace lunch.Models.Creating
                 MemoryMb = memory,
                 Problem = other is null
                     ? null
-                    : $"This game folder uses {other} {Text(runtime, other)}, and this version of lunch can only "
-                        + "install NeoForge. Choose another folder.",
+                    : Texts.Now.OtherLoader(other, Text(runtime, other)!),
             };
         }
 

@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using lunch.Languages;
 using lunch.Models.Packs;
 using lunch.Models.Sources;
 
@@ -65,23 +66,27 @@ namespace lunch.ViewModels
             && Usable is { } usable
             && Pack is { Problem: null, Record: var record }
             && InstalledPacks.DescribeVersionChange(record, usable.Blueprint) is { } change
-                ? $"The update goes {change}. Your worlds are copied to a safe place first."
+                ? Texts.Now.UpdateNote(change)
                 : null;
 
         public string? DamageNote => Damage switch
         {
             null => null,
-            { CanPlayAnyway: true } => "Some mods or packs are missing or damaged. Repair brings back the same ones.",
-            _ => "Some files of the game are missing or damaged. Repair brings back the same versions.",
+            { CanPlayAnyway: true } => Texts.Now.ModsDamaged,
+            _ => Texts.Now.GameDamaged,
         };
 
-        public string PlayText => Damage is null ? "Play" : "Play anyway";
+        public string PlayText => Damage is null ? Texts.Now.Play : Texts.Now.PlayAnyway;
 
-        public string InstallingText => Progress switch
+        public string InstallingText => (Progress, IsRepairing, IsInstalled) switch
         {
-            { IsMinecraft: true } p => $"Getting Minecraft, {p.Finished} of {p.Total} files ready",
-            { } p => $"{Doing}, {p.Finished} of {p.Total} files downloaded",
-            null => $"{Doing}...",
+            ({ IsMinecraft: true } p, _, _) => Texts.Now.GettingMinecraft(p.Finished, p.Total),
+            ({ } p, true, _) => Texts.Now.RepairingFiles(p.Finished, p.Total),
+            ({ } p, _, true) => Texts.Now.UpdatingFiles(p.Finished, p.Total),
+            ({ } p, _, _) => Texts.Now.InstallingFiles(p.Finished, p.Total),
+            (null, true, _) => Texts.Now.Repairing,
+            (null, _, true) => Texts.Now.Updating,
+            _ => Texts.Now.Installing,
         };
 
         public bool CanInstall => Usable is not null && Pack is null && !IsInstalling;
@@ -92,12 +97,5 @@ namespace lunch.ViewModels
         public bool CanPlay => IsInstalled && !IsInstalling && !IsPlaying && Damage is null or { CanPlayAnyway: true };
 
         public bool CanRepair => Damage is not null && !IsInstalling && !IsPlaying;
-
-        private string Doing => this switch
-        {
-            { IsRepairing: true } => "Repairing",
-            { IsInstalled: true } => "Updating",
-            _ => "Installing",
-        };
     }
 }

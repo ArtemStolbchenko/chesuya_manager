@@ -26,6 +26,11 @@ namespace lunch.Persistence
         }
 
         /// <summary>
+        /// The code of the chosen language. Null means the usual one, so that a newer lunch can have another.
+        /// </summary>
+        public string? Language { get; init; }
+
+        /// <summary>
         /// The folder that <c>FolderSource</c> lists. Null means that the blueprints come from
         /// <see cref="BlueprintRepo"/>.
         /// </summary>

@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using lunch.Languages;
 using lunch.Models.Creating;
 using lunch.Models.Downloading;
 using lunch.Models.Sources;
@@ -19,7 +20,7 @@ namespace lunch.ViewModels
 
         /// <summary>The game folder to make it from. Null until the player chose one.</summary>
         [ObservableProperty]
-        [NotifyPropertyChangedFor(nameof(Problem))]
+        [NotifyPropertyChangedFor(nameof(Problem), nameof(FromText))]
         [NotifyCanExecuteChangedFor(nameof(MakeCommand))]
         private GameFolder? from;
 
@@ -46,7 +47,7 @@ namespace lunch.ViewModels
 
         /// <summary>The folder that holds, or will hold, the folder "blueprints".</summary>
         [ObservableProperty]
-        [NotifyPropertyChangedFor(nameof(Problem))]
+        [NotifyPropertyChangedFor(nameof(Problem), nameof(SaveInText))]
         [NotifyCanExecuteChangedFor(nameof(MakeCommand))]
         private string? saveIn;
 
@@ -66,15 +67,19 @@ namespace lunch.ViewModels
         /// <summary>Whether to show the questions, and not the result.</summary>
         public bool IsAsking => Made is null;
 
+        public string FromText => From?.Path ?? Texts.Now.GameFolder;
+
+        public string SaveInText => SaveIn ?? Texts.Now.SaveItIn;
+
         /// <summary>What is still missing or wrong, or null if it can be made.</summary>
         public string? Problem => this switch
         {
-            { From: null } => "Choose the game folder first.",
+            { From: null } => Texts.Now.ChooseGameFolderFirst,
             { From.Problem: { } problem } => problem,
-            _ when string.IsNullOrWhiteSpace(Name) => "Type a name.",
-            _ when string.IsNullOrWhiteSpace(Id) => "Type a folder name.",
-            _ when string.IsNullOrWhiteSpace(Minecraft) => "Type the version of Minecraft, such as 1.20.1.",
-            { SaveIn: null } => "Choose where to save it.",
+            _ when string.IsNullOrWhiteSpace(Name) => Texts.Now.TypeAName,
+            _ when string.IsNullOrWhiteSpace(Id) => Texts.Now.TypeAFolderName,
+            _ when string.IsNullOrWhiteSpace(Minecraft) => Texts.Now.TypeAVersion,
+            { SaveIn: null } => Texts.Now.ChooseWhereToSaveIt,
             _ => null,
         };
 
@@ -82,7 +87,7 @@ namespace lunch.ViewModels
         {
             null => null,
             { Total: 0 } => $"{Progress.What}...",
-            _ => $"{Progress.What}: {Progress.Finished} of {Progress.Total}",
+            _ => Texts.Now.Progress(Progress.What, Progress.Finished, Progress.Total),
         };
 
         /// <summary>Where to start looking for a game folder, or null if lunch doesn't know.</summary>
@@ -108,6 +113,19 @@ namespace lunch.ViewModels
                 && chosen.Parent is { } parent
                     ? parent.FullName
                     : folder;
+        }
+
+        /// <summary>Shows everything in the language that lunch speaks now.</summary>
+        public void ShowLanguage()
+        {
+            // What is wrong with it was said in the other language, and it can't be used anyway.
+            if (From?.Problem is not null)
+                From = null;
+
+            OnPropertyChanged(nameof(FromText));
+            OnPropertyChanged(nameof(SaveInText));
+            OnPropertyChanged(nameof(Problem));
+            OnPropertyChanged(nameof(ProgressText));
         }
 
         [RelayCommand]

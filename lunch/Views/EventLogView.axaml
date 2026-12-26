@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:lunch.ViewModels"
              xmlns:events="using:lunch.Models.Events"
+             xmlns:lang="using:lunch.Languages"
              x:Class="lunch.Views.EventLogView"
              x:DataType="vm:EventLogViewModel">
 
@@ -16,9 +17,9 @@
                 <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
                         <Button Content="{Binding CopyLabel}" Click="OnCopyClick"/>
-                        <Button Content="Close" Command="{Binding CloseCommand}"/>
+                        <Button Content="{Binding Texts.Close, Source={x:Static lang:Language.Current}}" Command="{Binding CloseCommand}"/>
                     </StackPanel>
-                    <TextBlock Text="What lunch did"
+                    <TextBlock Text="{Binding Texts.WhatLunchDid, Source={x:Static lang:Language.Current}}"
                                FontSize="20"
                                FontWeight="Bold"
                                VerticalAlignment="Center"/>
@@ -29,9 +30,9 @@
                          AutoScrollToSelectedItem="True">
                     <ListBox.ItemTemplate>
                         <DataTemplate x:DataType="events:LogEvent">
-                            <Grid ColumnDefinitions="150,80,*">
+                            <Grid ColumnDefinitions="150,110,*">
                                 <TextBlock Text="{Binding TimeText}" Opacity="0.7"/>
-                                <TextBlock Grid.Column="1" Text="{Binding Level}" FontWeight="Bold"/>
+                                <TextBlock Grid.Column="1" Text="{Binding LevelText}" FontWeight="Bold"/>
                                 <StackPanel Grid.Column="2">
                                     <TextBlock Text="{Binding Message}" TextWrapping="Wrap"/>
                                     <TextBlock Text="{Binding About}"
@@ -61,11 +62,11 @@
                             Spacing="8"
                             Margin="12,0,0,0">
                     <TextBlock Text="{Binding MoreNoticesText}" VerticalAlignment="Center" Opacity="0.7"/>
-                    <Button Content="Details" Command="{Binding ShowNoticeCommand}"/>
-                    <Button Content="Dismiss" Command="{Binding DismissNoticeCommand}"/>
+                    <Button Content="{Binding Texts.Details, Source={x:Static lang:Language.Current}}" Command="{Binding ShowNoticeCommand}"/>
+                    <Button Content="{Binding Texts.Dismiss, Source={x:Static lang:Language.Current}}" Command="{Binding DismissNoticeCommand}"/>
                 </StackPanel>
                 <TextBlock DockPanel.Dock="Left"
-                           Text="{Binding Notice.Level, FallbackValue=''}"
+                           Text="{Binding Notice.LevelText, FallbackValue=''}"
                            FontWeight="Bold"
                            VerticalAlignment="Center"
                            Margin="0,0,12,0"/>

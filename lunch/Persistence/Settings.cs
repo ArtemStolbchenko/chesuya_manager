@@ -1,3 +1,4 @@
+using lunch.Languages;
 using lunch.Models.Events;
 using System;
 using System.IO;
@@ -83,7 +84,7 @@ namespace lunch.Persistence
             {
                 using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
                 current = JsonSerializer.Deserialize<SettingsValues>(stream, JsonOptions)
-                    ?? throw new JsonException("The file has no settings in it.");
+                    ?? throw new JsonException(Texts.Now.SettingsAreEmpty);
                 saved = current;
             }
             catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
@@ -99,10 +100,7 @@ namespace lunch.Persistence
             {
                 // The file may be fine, so it is only moved out of the way if something is saved.
                 mustKeepFile = true;
-                eventLog.Warning(
-                    "The settings can't be opened, so lunch starts without them. Close other programs that "
-                        + $"may be using this file and restart lunch. Reason: {exception.Message}",
-                    file: path);
+                eventLog.Warning(Texts.Now.SettingsNotOpened(exception.Message), file: path);
             }
 
             return current;
@@ -110,21 +108,18 @@ namespace lunch.Persistence
 
         private void ReportDamaged(Exception damage)
         {
-            string result;
+            string message;
 
             try
             {
-                result = $"The damaged file was kept as {MoveFileAside()}.";
+                message = Texts.Now.SettingsDamaged(MoveFileAside(), damage.Message);
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                result = $"The damaged file couldn't be renamed: {exception.Message}";
+                message = Texts.Now.SettingsDamagedAndNotRenamed(exception.Message, damage.Message);
             }
 
-            eventLog.Warning(
-                "The settings are damaged, so lunch starts without them. Enter your username again. "
-                    + $"{result} Reason: {damage.Message}",
-                file: path);
+            eventLog.Warning(message, file: path);
         }
 
         private void Save(SettingsValues values)
@@ -155,11 +150,7 @@ namespace lunch.Persistence
                     return;
 
                 toldAboutFailure = true;
-                eventLog.Warning(
-                    "The settings can't be saved. lunch uses them until it is closed, and tries again with the "
-                        + "next change. Check that the disk isn't full and that lunch may use this file. "
-                        + $"Reason: {exception.Message}",
-                    file: path);
+                eventLog.Warning(Texts.Now.SettingsNotSaved(exception.Message), file: path);
             }
         }
 

@@ -1,3 +1,4 @@
+using lunch.Languages;
 using System;
 using System.IO;
 using System.Linq;
@@ -138,7 +139,7 @@ namespace lunch.Models.Internet
                         continue;
 
                     Volatile.Write(ref givenUp, true);
-                    throw new NetworkException("The server didn't answer in time.");
+                    throw new NetworkException(Texts.Now.ServerSilent);
                 }
 
                 await fetching.ConfigureAwait(false);
@@ -166,7 +167,7 @@ namespace lunch.Models.Internet
                 if (CouldBeOffline(e) && !await isOnline().ConfigureAwait(false))
                     throw new NoInternetException(e);
 
-                throw new NetworkException($"The server can't be reached. {e.Message}", e);
+                throw new NetworkException(Texts.Now.ServerNotReached(e.Message), e);
             }
             catch (OperationCanceledException e) when (!cancellation.IsCancellationRequested)
             {
@@ -174,7 +175,7 @@ namespace lunch.Models.Internet
                 if (!await isOnline().ConfigureAwait(false))
                     throw new NoInternetException(e);
 
-                throw new NetworkException("The server didn't answer in time.", e);
+                throw new NetworkException(Texts.Now.ServerSilent, e);
             }
         }
 
@@ -216,8 +217,8 @@ namespace lunch.Models.Internet
             var status = $"{(int)response.StatusCode} {response.ReasonPhrase}".TrimEnd();
 
             return response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone
-                ? $"The file is no longer there. The server answered \"{status}\"."
-                : $"The server answered \"{status}\".";
+                ? Texts.Now.FileGone(status)
+                : Texts.Now.ServerAnswered(status);
         }
 
         // A server that refuses the connection was reached, so there is internet.

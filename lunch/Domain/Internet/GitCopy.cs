@@ -1,4 +1,5 @@
 using LibGit2Sharp;
+using lunch.Languages;
 using System;
 using System.IO;
 using System.Linq;
@@ -131,7 +132,7 @@ namespace lunch.Models.Internet
                         CredentialsProvider = (_, _, _) =>
                         {
                             askedForLogin = true;
-                            throw new NotSupportedException("lunch never logs in.");
+                            throw new NotSupportedException(Texts.Now.NoLogin);
                         },
                     });
             }
@@ -139,12 +140,12 @@ namespace lunch.Models.Internet
             {
                 // GitHub asks for a login instead of saying that a repo doesn't exist.
                 if (askedForLogin)
-                    throw new NetworkException("The repo doesn't exist, or not everyone may read it.", e, mayPass: false);
+                    throw new NetworkException(Texts.Now.RepoNotFound, e, mayPass: false);
 
                 if (!IsReadable())
                     throw new GitCopyDamagedException(e);
 
-                throw new NetworkException($"The repo can't be reached. Reason: {e.Message.Trim().TrimEnd('.')}.", e);
+                throw new NetworkException(Texts.Now.RepoNotReached(e.Message.Trim().TrimEnd('.')), e);
             }
         }
 
@@ -189,5 +190,5 @@ namespace lunch.Models.Internet
 
     /// <summary>The copy can't be used anymore. <see cref="GitCopy.Delete"/> it and fetch again.</summary>
     internal sealed class GitCopyDamagedException(Exception? cause = null)
-        : IOException($"The copy on this PC is damaged. {cause?.Message}".TrimEnd(), cause);
+        : IOException(Texts.Now.CopyDamaged(cause?.Message ?? "").TrimEnd(), cause);
 }

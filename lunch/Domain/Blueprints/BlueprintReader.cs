@@ -1,3 +1,4 @@
+using lunch.Languages;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -34,7 +35,7 @@ namespace lunch.Models.Blueprints
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                throw new InvalidBlueprintException(folder.Name, $"its files can't be read. {e.Message}", e);
+                throw new InvalidBlueprintException(folder.Name, Texts.Now.FilesNotRead(e.Message), e);
             }
         }
 
@@ -44,7 +45,7 @@ namespace lunch.Models.Blueprints
 
             return File.Exists(file)
                 ? File.ReadAllText(file)
-                : throw new FormatException($"{FileName} is missing.");
+                : throw new FormatException(Texts.Now.FileMissing(FileName));
         }
 
         private static Blueprint Parse(string id, string json)
@@ -70,12 +71,12 @@ namespace lunch.Models.Blueprints
             }
             catch (JsonException e)
             {
-                throw new FormatException($"{FileName} is not valid JSON (line {e.LineNumber + 1}).", e);
+                throw new FormatException(Texts.Now.NotJson(FileName, (e.LineNumber ?? 0) + 1), e);
             }
             catch (InvalidOperationException e)
             {
                 // JsonDocument only notices half of a "\ud83d\ude00" pair when the text is read.
-                throw new FormatException($"{FileName} contains damaged text.", e);
+                throw new FormatException(Texts.Now.TextDamaged(FileName), e);
             }
         }
 
@@ -83,12 +84,13 @@ namespace lunch.Models.Blueprints
         {
             if (format > SupportedFormat)
             {
-                throw new FormatException("it needs a newer version of lunch.");
+                throw new FormatException(Texts.Now.NeedsNewerLunch);
             }
 
             if (format < SupportedFormat)
             {
-                throw new FormatException($"\"formatVersion\" must be {SupportedFormat}.");
+                throw new FormatException(
+                    Texts.Now.FieldInvalid("formatVersion", Texts.Now.MustBe(SupportedFormat)));
             }
         }
 
@@ -119,7 +121,7 @@ namespace lunch.Models.Blueprints
 
                 if (!paths.Add(path))
                 {
-                    throw fields.Invalid("path", $"is \"{path}\", which another download already uses");
+                    throw fields.Invalid("path", Texts.Now.PathUsedTwice(path));
                 }
 
                 downloads.Add(new Download(path, ReadFile(fields)));
@@ -135,7 +137,7 @@ namespace lunch.Models.Blueprints
 
             return places.Count > 0
                 ? new LockedFile(sha1, places.Select(ReadPlace).ToList())
-                : throw fields.Invalid("from", "must list at least one place");
+                : throw fields.Invalid("from", Texts.Now.MustListAPlace);
         }
 
         private static Place ReadPlace(JsonFields fields)
@@ -156,7 +158,7 @@ namespace lunch.Models.Blueprints
             var version = fields.RequiredFolderName("version");
 
             return version.StartsWith("latest", StringComparison.OrdinalIgnoreCase)
-                ? throw fields.Invalid("version", "must be an exact version, not \"latest\"")
+                ? throw fields.Invalid("version", Texts.Now.MustBeExactVersion)
                 : version;
         }
 
@@ -164,7 +166,7 @@ namespace lunch.Models.Blueprints
         {
             var memory = root.OptionalNumber("memoryMb");
 
-            return memory is null or > 0 ? memory : throw root.Invalid("memoryMb", "must be above 0");
+            return memory is null or > 0 ? memory : throw root.Invalid("memoryMb", Texts.Now.MustBeAboveZero);
         }
 
         /// <summary>
@@ -176,7 +178,7 @@ namespace lunch.Models.Blueprints
         {
             if (item.LinkTarget is not null)
             {
-                throw new FormatException($"\"{path}\" is a link. Only normal files and folders are allowed.");
+                throw new FormatException(Texts.Now.ItemIsLink(path));
             }
 
             if (item is DirectoryInfo { Exists: true } folder)
@@ -196,8 +198,8 @@ namespace lunch.Models.Blueprints
             {
                 if (bundled.Contains(downloads[i].Path))
                 {
-                    throw new FormatException(
-                        $"\"downloads[{i}].path\" is \"{downloads[i].Path}\", which is also in \"{FilesFolderName}\".");
+                    throw new FormatException(Texts.Now.DownloadAlsoBundled(
+                        $"downloads[{i}].path", downloads[i].Path, FilesFolderName));
                 }
             }
         }

@@ -1,3 +1,4 @@
+using lunch.Languages;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -82,10 +83,7 @@ namespace lunch.Models.Packs
 
                 if (UpdatePlan.Hash(Old(change)) != change.OldSha1)
                 {
-                    throw new InstallFailedException(
-                        "One of the pack's files was changed during the update. Close Minecraft if it is "
-                            + "running, and try again.",
-                        change.Path);
+                    throw new InstallFailedException(Texts.Now.FileChangedMeanwhile, change.Path);
                 }
             }
 
@@ -181,11 +179,7 @@ namespace lunch.Models.Packs
                 {
                     if (attempt == 20)
                     {
-                        throw new InstallFailedException(
-                            "One of the pack's files can't be changed. Close Minecraft and other programs that "
-                                + $"use the pack's folder, and try again. Reason: {e.Message}",
-                            path,
-                            e);
+                        throw new InstallFailedException(Texts.Now.PackFileInUse(e.Message), path, e);
                     }
 
                     Thread.Sleep(100);

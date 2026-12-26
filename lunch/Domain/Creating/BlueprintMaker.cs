@@ -1,3 +1,4 @@
+using lunch.Languages;
 using lunch.Models.Blueprints;
 using lunch.Models.Events;
 using lunch.Models.Games;
@@ -69,8 +70,7 @@ namespace lunch.Models.Creating
                 if (made.ToCheck.Count > 0)
                 {
                     eventLog.Warning(
-                        $"Check these things in \"{made.Folder}\" before you publish {wish.Name}.\n\n"
-                            + string.Join("\n\n", made.ToCheck),
+                        Texts.Now.CheckTheseThings(made.Folder, wish.Name) + "\n\n" + string.Join("\n\n", made.ToCheck),
                         pack: wish.Id,
                         file: made.Folder);
                 }
@@ -85,19 +85,18 @@ namespace lunch.Models.Creating
             catch (NetworkException e)
             {
                 Report(e is NoInternetException
-                    ? "There is no internet, and lunch needs it to look up the versions and mods. Connect and try again."
-                    : $"The official address of Minecraft or NeoForge can't be looked up. Try again later. Reason: {e.Message}");
+                    ? Texts.Now.MakingNeedsInternet
+                    : Texts.Now.AddressNotFound(e.Message));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                Report($"A file can't be read or saved. Close the game and other programs that use it, check that the "
-                    + $"disk isn't full, and try again. Reason: {e.Message}");
+                Report(Texts.Now.FileNotReadOrSaved(e.Message));
             }
 
             return null;
 
             void Report(string reason) =>
-                eventLog.Problem($"The blueprint of {wish.Name} wasn't made. {reason}", pack: wish.Id);
+                eventLog.Problem(Texts.Now.BlueprintNotMade(wish.Name, reason), pack: wish.Id);
         }
 
         private async Task<MadeBlueprint> MakeOrThrowAsync(BlueprintWish wish, IProgress<MakeProgress>? progress)
@@ -106,7 +105,7 @@ namespace lunch.Models.Creating
             var target = Path.Combine(saveIn, FolderSource.BlueprintsFolderName, wish.Id);
             Check(wish, saveIn, target);
 
-            progress?.Report(new MakeProgress("Looking up the versions", 0, 0));
+            progress?.Report(new MakeProgress(Texts.Now.LookingUpVersions, 0, 0));
             var minecraft = await versions.FindMinecraftAsync(wish.Minecraft);
             var loader = wish.NeoForge is null
                 ? null
@@ -150,22 +149,17 @@ namespace lunch.Models.Creating
 
             if (!JsonFields.IsSafePath(wish.Id) || wish.Id.Contains('/'))
             {
-                throw new MakeFailedException(
-                    $"\"{wish.Id}\" can't be the name of a folder. Use letters, digits and dashes.");
+                throw new MakeFailedException(Texts.Now.BadFolderName(wish.Id));
             }
 
             if (IsInside(saveIn, wish.From.Path))
             {
-                throw new MakeFailedException(
-                    "It can't be saved inside the game folder, because lunch leaves that as it is. Choose another "
-                        + "folder to save it in.");
+                throw new MakeFailedException(Texts.Now.NotInsideGameFolder);
             }
 
             if (Path.Exists(target))
             {
-                throw new MakeFailedException(
-                    $"There already is something in \"{target}\". lunch doesn't replace it, because you may have "
-                        + "changed it by hand. Move or delete it first, or choose another folder name.");
+                throw new MakeFailedException(Texts.Now.BlueprintExists(target));
             }
         }
 
@@ -185,14 +179,14 @@ namespace lunch.Models.Creating
             var hashes = new string[archives.Count];
             var reporting = new Lock();
             var finished = 0;
-            progress?.Report(new MakeProgress("Reading mods and packs", 0, archives.Count));
+            progress?.Report(new MakeProgress(Texts.Now.ReadingMods, 0, archives.Count));
 
             await Parallel.ForAsync(0, archives.Count, new ParallelOptions { MaxDegreeOfParallelism = HashAtOnce }, (i, _) =>
             {
                 hashes[i] = Reading(archives[i].Path, () => UpdatePlan.Hash(archives[i].Source.FullName));
 
                 lock (reporting)
-                    progress?.Report(new MakeProgress("Reading mods and packs", ++finished, archives.Count));
+                    progress?.Report(new MakeProgress(Texts.Now.ReadingMods, ++finished, archives.Count));
 
                 return ValueTask.CompletedTask;
             });
@@ -201,14 +195,13 @@ namespace lunch.Models.Creating
 
             try
             {
-                progress?.Report(new MakeProgress("Asking Modrinth which mods it has", 0, 0));
+                progress?.Report(new MakeProgress(Texts.Now.AskingModrinth, 0, 0));
                 known = await modrinth.FindAsync(hashes);
             }
             catch (NetworkException e) when (e is not NoInternetException)
             {
                 // Going on would put every mod into the blueprint itself, and that may end up in public.
-                throw new MakeFailedException(
-                    $"Modrinth can't be asked which mods it has. Try again later. Reason: {e.Message}", e);
+                throw new MakeFailedException(Texts.Now.ModrinthSilent(e.Message), e);
             }
 
             var downloads = new Dictionary<FoundFile, Download>();
@@ -230,7 +223,7 @@ namespace lunch.Models.Creating
 
             foreach (var file in files)
             {
-                progress?.Report(new MakeProgress("Copying the other files", copied.Count, files.Count));
+                progress?.Report(new MakeProgress(Texts.Now.CopyingFiles, copied.Count, files.Count));
                 var target = Path.Combine(folder, file.Path.Replace('/', Path.DirectorySeparatorChar));
                 copied.Add(Reading(file.Path, () => Copy(file, target, privateThings)));
             }
@@ -241,13 +234,13 @@ namespace lunch.Models.Creating
         private static CopiedFile Copy(FoundFile file, string target, PrivateThings privateThings)
         {
             if (privateThings.NamesPlayer(file.Path))
-                return CopiedFile.Not(file.Path, "has a player's name");
+                return CopiedFile.Not(file.Path, Texts.Now.HasPlayerName);
 
             using var input = new FileStream(
                 file.Source.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
 
             if (IsMinecraft(input))
-                return CopiedFile.Not(file.Path, "has Minecraft's own code");
+                return CopiedFile.Not(file.Path, Texts.Now.HasMinecraftCode);
 
             input.Position = 0;
             var notes = new List<string>();
@@ -256,7 +249,7 @@ namespace lunch.Models.Creating
 
             if (isReadable && input.Length > LookInsideLimit)
             {
-                notes.Add("too large for lunch to look inside");
+                notes.Add(Texts.Now.TooLargeToLookInside);
             }
             else if (isReadable)
             {
@@ -268,7 +261,7 @@ namespace lunch.Models.Creating
                     text = WithoutLastServer(text);
 
                 if (privateThings.NamesPlayer(text))
-                    return CopiedFile.Not(file.Path, "has a player's name in it");
+                    return CopiedFile.Not(file.Path, Texts.Now.HasPlayerNameInside);
 
                 notes.AddRange(PrivateThings.FindIn(text));
             }
@@ -316,11 +309,8 @@ namespace lunch.Models.Creating
 
             // Settings of a shader pack are next to it, and belong to the player.
             Add(
-                "Not on Modrinth",
-                "Their authors may not allow sharing them, and a public repo shares them with everyone. If you aren't "
-                    + "sure about one, delete it from \"files\". Then add it to \"downloads\" in blueprint.json with its "
-                    + "sha1 and an official address, or put Modrinth's file of the same mod into your game and make the "
-                    + "blueprint again.",
+                Texts.Now.NotOnModrinth,
+                Texts.Now.NotOnModrinthAdvice,
                 [
                     .. copied.Where(f => f.Sha1 is not null).Select(f => $"{f.Path} (sha1 {f.Sha1})"),
                     .. Group(copied
@@ -328,28 +318,25 @@ namespace lunch.Models.Creating
                         .Select(f => f.Path)),
                 ]);
             Add(
-                "Larger than GitHub allows",
-                "GitHub refuses files over 100 MB, so publishing will fail. Delete them from \"files\", and add them "
-                    + "to \"downloads\" in blueprint.json with their sha1 and an address.",
+                Texts.Now.TooLargeForGitHub,
+                Texts.Now.TooLargeForGitHubAdvice,
                 copied.Where(f => f.Length > GitHubLimit).Select(f => $"{f.Path}, {f.Length / 1024 / 1024} MB"));
             Add(
-                "May have something private in them",
-                "Open them and remove what others shouldn't see. lunch can't find everything, so also look at the "
-                    + "other settings.",
+                Texts.Now.MaybePrivate,
+                Texts.Now.MaybePrivateAdvice,
                 copied.Where(f => f.Notes.Count > 0).Select(f => $"{f.Path}: {string.Join(", ", f.Notes)}"));
             Add(
-                "Left out because of a player's name",
-                "If the pack needs one of them, copy it to \"files\" yourself and remove the name.",
+                Texts.Now.LeftOutForName,
+                Texts.Now.LeftOutForNameAdvice,
                 all.Where(f => f.LeftOutBecause is not null).Select(f => $"{f.Path}: {f.LeftOutBecause}"));
             Add(
-                "In an unusual place",
-                "lunch doesn't know what these are for. Delete them from \"files\" if the pack doesn't need them.",
+                Texts.Now.UnusualPlace,
+                Texts.Now.UnusualPlaceAdvice,
                 Group(copied.Where(f => !UsualPlaces.Contains(f.TopFolder)).Select(f => f.Path)));
             Add(
-                "From a shared folder",
-                "These folders are links, so they can also have things from your other packs. Remove what this pack "
-                    + "doesn't need, from \"files\" and from \"downloads\" in blueprint.json.",
-                scan.Links.Select(link => $"{link.Path} is really {link.Target}"));
+                Texts.Now.FromSharedFolder,
+                Texts.Now.FromSharedFolderAdvice,
+                scan.Links.Select(link => Texts.Now.IsReally(link.Path, link.Target)));
             return sections;
 
             void Add(string title, string advice, IEnumerable<string> lines)
@@ -362,14 +349,14 @@ namespace lunch.Models.Creating
         private static List<MadeSection> Others(
             Blueprint blueprint, IReadOnlyList<CopiedFile> copied, FolderScan scan) =>
         [
-            new("Downloaded from Modrinth", null, blueprint.Downloads.Select(d => d.Path).ToList()),
+            new(Texts.Now.DownloadedFromModrinth, null, blueprint.Downloads.Select(d => d.Path).ToList()),
             new(
-                "Copied into \"files\"",
+                Texts.Now.CopiedIntoFiles,
                 null,
                 Group(copied.Where(f => f.LeftOutBecause is null).Select(f => f.Path))),
             new(
-                "Left out",
-                "If the pack needs one of these after all, copy it to \"files\" yourself.",
+                Texts.Now.LeftOut,
+                Texts.Now.LeftOutAdvice,
                 scan.LeftOut.Select(item => $"{item.Path}: {item.Reason}").ToList()),
         ];
 
@@ -383,7 +370,7 @@ namespace lunch.Models.Creating
                let parts = path.Split('/')
                group path by parts.Length > 2 ? $"{parts[0]}/{parts[1]}/" : path into place
                select place.Key.EndsWith('/')
-                   ? $"{place.Key} ({place.Count()} {(place.Count() == 1 ? "file" : "files")})"
+                   ? Texts.Now.FolderWithFiles(place.Key, place.Count())
                    : place.Key,
         ];
 
@@ -396,10 +383,7 @@ namespace lunch.Models.Creating
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                throw new MakeFailedException(
-                    $"{path} can't be read or copied. Close the game and other programs that use it, check that the "
-                        + $"disk isn't full, and try again. Reason: {e.Message}",
-                    e);
+                throw new MakeFailedException(Texts.Now.FileNotReadOrCopied(path, e.Message), e);
             }
         }
 
@@ -435,10 +419,7 @@ namespace lunch.Models.Creating
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                eventLog.Warning(
-                    $"What is left of making a blueprint couldn't be deleted. Delete it yourself, so that it isn't "
-                        + $"published by accident. Reason: {e.Message}",
-                    file: folder);
+                eventLog.Warning(Texts.Now.MakingLeftoversStay(e.Message), file: folder);
             }
         }
 

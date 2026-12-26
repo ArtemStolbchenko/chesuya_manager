@@ -1,3 +1,4 @@
+using lunch.Languages;
 using lunch.Models.Events;
 using System;
 using System.Collections.Concurrent;
@@ -316,12 +317,12 @@ namespace lunch.Models.Downloading
             if (added.Count == 0)
                 return;
 
-            var more = added.Count > TroublesShown ? $"\n- and {added.Count - TroublesShown} more" : "";
-            eventLog.Warning(
-                "Some files on this PC couldn't be read, so lunch may download things that are already here. "
-                    + "Close other launchers and try again if that matters. What couldn't be read:\n"
-                    + string.Join('\n', added.Take(TroublesShown).Select(trouble => $"- {trouble}"))
-                    + more);
+            var shown = added.Take(TroublesShown).ToList();
+
+            if (added.Count > TroublesShown)
+                shown.Add(Texts.Now.AndMore(added.Count - TroublesShown));
+
+            eventLog.Warning(Texts.Now.NearbyNotRead(string.Join('\n', shown.Select(trouble => $"- {trouble}"))));
         }
 
         // Doesn't get in the way of other launchers and games that use the file.

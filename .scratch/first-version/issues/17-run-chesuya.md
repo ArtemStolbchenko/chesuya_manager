@@ -16,3 +16,5 @@
 
 **How:** follow the walk-through in the description of
 [pull request 10](https://github.com/ArtemStolbchenko/chesuya_manager/pull/10), part 4.
+It quotes the English texts, and lunch now starts in Transcarpathian Ukrainian. So first choose **English** in
+the list with the globe, at the top right of the window.

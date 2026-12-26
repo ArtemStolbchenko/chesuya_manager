@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using lunch.Languages;
 using lunch.Models.Events;
 using lunch.Models.Packs;
 using lunch.Models.Sources;
@@ -255,7 +256,7 @@ namespace lunch.ViewModels
             Folder = values.BlueprintFolder;
             Repo = GitSource.AddressIn(values);
             Blueprints = ToRows([]);
-            Message = "Looking for blueprints...";
+            Message = Texts.Now.LookingForBlueprints;
             Note = null;
 
             var source = Folder is null ? repoSource : folderSource;
@@ -271,7 +272,7 @@ namespace lunch.ViewModels
                 {
                     Blueprints = ToRows(known.Blueprints);
                     Message = null;
-                    Note = "Looking for changes...";
+                    Note = Texts.Now.LookingForChanges;
                     await FindUpdatesAsync();
                 }
 
@@ -304,10 +305,8 @@ namespace lunch.ViewModels
             if (found.Blueprints.Count == 0)
             {
                 Message = Folder is null
-                    ? $"There are no blueprints in {Repo} yet. They appear here once its owner adds a folder "
-                        + $"named \"{FolderSource.BlueprintsFolderName}\", with one folder for each blueprint."
-                    : $"There are no blueprints in \"{Folder}\". Choose a folder that has a folder named "
-                        + $"\"{FolderSource.BlueprintsFolderName}\" in it, with one folder for each blueprint.";
+                    ? Texts.Now.NoBlueprintsInRepo(Repo!, FolderSource.BlueprintsFolderName)
+                    : Texts.Now.NoBlueprintsInFolder(Folder, FolderSource.BlueprintsFolderName);
                 eventLog.Warning(Message);
             }
 

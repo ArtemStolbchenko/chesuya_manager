@@ -1,3 +1,4 @@
+using lunch.Languages;
 using lunch.Models.Blueprints;
 using lunch.Models.Downloading;
 using lunch.Models.Events;
@@ -201,8 +202,7 @@ namespace lunch.Models.Games
         private ILoaderInstaller InstallerOf(string type) =>
             loaders.FirstOrDefault(l => l.Type == type)
                 ?? throw new GameFilesException(
-                    $"The pack needs a loader that this version of lunch doesn't know, called \"{type}\". Get a newer "
-                        + "lunch and try again.");
+                    Texts.Now.LoaderUnknown(type));
 
         private LoaderFolders LoaderFoldersIn(string folder, string version) => new(
             Path.Combine(folder, "loader", "installer.jar"),
@@ -227,7 +227,7 @@ namespace lunch.Models.Games
             Path.Combine(parts).Replace('/', Path.DirectorySeparatorChar);
 
         private static GameFilesException Changed(string path) =>
-            new($"A file it needs is missing or was changed: \"{path}\".");
+            new(Texts.Now.GameFileChanged(path));
 
         private async Task<LockedFile> PrepareOrThrowAsync(
             LockedVersion minecraft,
@@ -242,25 +242,21 @@ namespace lunch.Models.Games
             var versionFolder = Path.Combine(folder, minecraft.Version);
             var versionPath = Path.Combine(versionFolder, minecraft.Version + ".json");
             await downloads.FetchAsync(
-                minecraft.File, versionPath, $"Mojang's version file for Minecraft {minecraft.Version}", pack);
+                minecraft.File, versionPath, Texts.Now.VersionFileFor(minecraft.Version), pack);
             var version = MojangFiles.ReadVersion(versionPath);
 
             if (version.Id != minecraft.Version)
             {
-                throw new GameFilesException(
-                    $"The blueprint says Minecraft {minecraft.Version}, but its version file is for {version.Id}. Ask "
-                        + "the blueprint's author to correct it.");
+                throw new GameFilesException(Texts.Now.WrongVersionFile(minecraft.Version, version.Id));
             }
 
             if (javaList is null && !javaLists.TryGetValue(version.JavaComponent, out javaList))
             {
-                throw new GameFilesException(
-                    $"Minecraft {version.Id} needs a Java that this version of lunch doesn't know, called "
-                        + $"\"{version.JavaComponent}\". Get a newer lunch and try again.");
+                throw new GameFilesException(Texts.Now.JavaUnknown(version.Id, version.JavaComponent));
             }
 
             var javaListPath = Path.Combine(folder, JavaListFileName);
-            await downloads.FetchAsync(javaList, javaListPath, "Mojang's list of Java's files", pack);
+            await downloads.FetchAsync(javaList, javaListPath, Texts.Now.MojangJavaList, pack);
 
             var loaderFolders = LoaderFoldersIn(folder, version.Id);
             LoaderPlan? plan = null;
@@ -268,7 +264,7 @@ namespace lunch.Models.Games
             if (loader is not null)
             {
                 await downloads.FetchAsync(
-                    loader.File, loaderFolders.Installer, $"The installer of {loader.Type} {loader.Version}", pack);
+                    loader.File, loaderFolders.Installer, Texts.Now.InstallerOf(loader.Type, loader.Version), pack);
                 plan = InstallerOf(loader.Type).Read(loaderFolders, loader.Version, version);
             }
 
@@ -277,11 +273,11 @@ namespace lunch.Models.Games
             var assetIndexPath = Path.Combine(sharedFolder, "assets", "indexes", version.AssetIndex.Sha1 + ".json");
 
             if (!await IsSharedAsync(version.AssetIndex, assetIndexPath))
-                await ShareAsync(version.AssetIndex, assetIndexPath, "Minecraft's list of assets", pack, arriving);
+                await ShareAsync(version.AssetIndex, assetIndexPath, Texts.Now.MinecraftAssetList, pack, arriving);
 
-            var wanted = Shared(version.Libraries, "libraries", "Library")
-                .Concat(Shared(MojangFiles.ReadAssets(assetIndexPath), "assets/objects", "Asset"))
-                .Concat(Shared(MojangFiles.ReadJava(javaListPath), $"java/{javaList.Sha1}", "Java's file"))
+            var wanted = Shared(version.Libraries, "libraries", Texts.Now.LibraryFile)
+                .Concat(Shared(MojangFiles.ReadAssets(assetIndexPath), "assets/objects", Texts.Now.AssetFile))
+                .Concat(Shared(MojangFiles.ReadJava(javaListPath), $"java/{javaList.Sha1}", Texts.Now.JavaFile))
                 .Concat(plan?.Downloads ?? [])
                 .DistinctBy(file => file.Target)
                 .ToList();
@@ -355,8 +351,8 @@ namespace lunch.Models.Games
         }
 
         private IEnumerable<WantedFile> Shared(
-            IReadOnlyList<GameFile> files, string folder, string what) =>
-            files.Select(f => new WantedFile(f.File, SystemPath(sharedFolder, folder, f.Path), $"{what} {f.Path}"));
+            IReadOnlyList<GameFile> files, string folder, Func<string, string> nameOf) =>
+            files.Select(f => new WantedFile(f.File, SystemPath(sharedFolder, folder, f.Path), nameOf(f.Path)));
 
         private static bool IsIn(string folder, string path) =>
             path.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.Ordinal);
@@ -387,7 +383,7 @@ namespace lunch.Models.Games
             await MoveIntoPlaceAsync(arrived, target);
 
             if (wasDamaged)
-                eventLog.Warning($"{name} was damaged or changed, and was replaced with the right file.", pack, target);
+                eventLog.Warning(Texts.Now.ReplacedDamaged(name), pack, target);
         }
 
         /// <summary>

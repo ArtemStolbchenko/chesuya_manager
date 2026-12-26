@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
+using lunch.Languages;
 using lunch.ViewModels;
 using System;
 using System.Threading.Tasks;
@@ -23,6 +24,6 @@ namespace lunch.Views
 
         private Task CopyToClipboardAsync(string text) =>
             TopLevel.GetTopLevel(this)?.Clipboard?.SetTextAsync(text)
-                ?? throw new InvalidOperationException("The clipboard isn't available.");
+                ?? throw new InvalidOperationException(Texts.Now.NoClipboard);
     }
 }

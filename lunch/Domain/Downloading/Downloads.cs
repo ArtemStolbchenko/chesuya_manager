@@ -1,3 +1,4 @@
+using lunch.Languages;
 using lunch.Models.Blueprints;
 using lunch.Models.Events;
 using lunch.Models.Internet;
@@ -219,12 +220,11 @@ namespace lunch.Models.Downloading
 
                 if (handler is null)
                 {
-                    failure = "Skipped, because this version of lunch doesn't know this kind of place. "
-                        + "A newer one may.";
+                    failure = Texts.Now.PlaceUnknown;
                 }
                 else if (noInternet && handler.NeedsInternet)
                 {
-                    failure = "Not tried, because there is no internet.";
+                    failure = Texts.Now.PlaceNotTried;
                 }
                 else
                 {
@@ -237,8 +237,7 @@ namespace lunch.Models.Downloading
                     if (failures.Count > 0)
                     {
                         eventLog.Warning(
-                            $"{name} was downloaded from {place.Description}, because this didn't work:\n"
-                                + string.Join('\n', failures),
+                            Texts.Now.DownloadedElsewhere(name, place.Description, string.Join('\n', failures)),
                             pack,
                             name);
                     }
@@ -252,16 +251,13 @@ namespace lunch.Models.Downloading
             if (file.From.Count == 0)
             {
                 throw new DownloadFailedException(string.Join('\n', failures.Prepend(
-                    $"{name} came with the blueprint and can't be downloaded, and there is no good copy of it on this "
-                        + "PC. If the blueprint has changed, update the pack instead.")));
+                    Texts.Now.NoGoodCopy(name))));
             }
 
-            throw new DownloadFailedException(
-                (noInternet
-                    ? $"{name} can't be downloaded, because there is no internet. Connect and try again."
-                    : $"{name} can't be downloaded from any of its places. Try again later, or ask the "
-                        + "blueprint's author for help.")
-                + $" What was tried:\n{string.Join('\n', failures)}");
+            var tried = string.Join('\n', failures);
+            throw new DownloadFailedException(noInternet
+                ? Texts.Now.NotDownloadedOffline(name, tried)
+                : Texts.Now.NotDownloaded(name, tried));
         }
 
         /// <summary>Returns whether the file is now complete, from a copy that is already on this PC.</summary>
@@ -293,7 +289,7 @@ namespace lunch.Models.Downloading
                     if (partial.Sha1 == sha1)
                         return true;
 
-                    failures.Add($"- {path}: This copy is damaged or was just changed.");
+                    failures.Add($"- {path}: {Texts.Now.NearbyCopyDamaged}");
                 }
                 catch (Exception e) when (!saving && e is (FileNotFoundException or DirectoryNotFoundException))
                 {
@@ -340,7 +336,7 @@ namespace lunch.Models.Downloading
                         continue;
                     }
 
-                    return ("It gave a different file than the one this blueprint was made with.", false);
+                    return (Texts.Now.WrongFile, false);
                 }
 
                 if (partial.Length >= furthest + MinProgress)
@@ -409,13 +405,13 @@ namespace lunch.Models.Downloading
                 {
                     return new Attempt(
                         opened
-                            ? "The download was cut off. The server stopped sending, or was much too slow."
-                            : "The server didn't answer in time.",
+                            ? Texts.Now.CutOffByServer
+                            : Texts.Now.ServerSilent,
                         MayPass: true);
                 }
 
                 return opened
-                    ? new Attempt($"The download was cut off. {e.Message}", MayPass: true)
+                    ? new Attempt(Texts.Now.CutOff(e.Message), MayPass: true)
                     : new Attempt(
                         e.Message,
                         MayPass: e is NetworkException { MayPass: true },
@@ -432,7 +428,7 @@ namespace lunch.Models.Downloading
         private static void RejectExisting(string target)
         {
             if (Path.Exists(target))
-                throw new IOException($"\"{target}\" already exists.");
+                throw new IOException(Texts.Now.AlreadyExists(target));
         }
 
         /// <summary>

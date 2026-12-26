@@ -1,3 +1,4 @@
+using lunch.Languages;
 using lunch.Models.Blueprints;
 using System;
 using System.Collections.Generic;
@@ -49,10 +50,10 @@ namespace lunch.Models.Games
                 return MojangFiles.Read(profile, what, root =>
                 {
                     if (root.RequiredNumber("spec") is not (0 or 1))
-                        throw root.Invalid("spec", "is of a newer kind than this version of lunch knows");
+                        throw root.Invalid("spec", Texts.Now.NewerKindOfInstaller);
 
                     if (root.RequiredText("minecraft") is var version && version != minecraft.Id)
-                        throw new FormatException($"it is for Minecraft {version}, and the pack uses {minecraft.Id}.");
+                        throw new FormatException(Texts.Now.InstallerForOther(version, minecraft.Id));
 
                     using var start = Open(jar, root.RequiredText("json"));
                     return MojangFiles.Read(start, what, json => new Reader(folders, minecraft, jar, root).Plan(json));
@@ -60,8 +61,7 @@ namespace lunch.Models.Games
             }
             catch (InvalidDataException e)
             {
-                throw new GameFilesException(
-                    $"{what} is damaged. Ask the blueprint's author to correct it. Reason: {e.Message}", e);
+                throw new GameFilesException(Texts.Now.InstallerDamaged(what, e.Message), e);
             }
         }
 
@@ -80,7 +80,7 @@ namespace lunch.Models.Games
                     jar.GetEntry(entry)!.ExtractToFile(target, overwrite: true);
 
                     if (sha1 is not null)
-                        Check(target, sha1, "The loader's installer");
+                        Check(target, sha1, Texts.Now.LoaderInstaller);
                 }
             }
 
@@ -95,12 +95,8 @@ namespace lunch.Models.Games
             }
 
             if (plan.Made.FirstOrDefault(file => !File.Exists(file)) is { } missing)
-                throw new GameFilesException($"The loader's installer didn't make \"{missing}\". {Advice}");
+                throw new GameFilesException(Texts.Now.InstallerDidNotMake(missing));
         }
-
-        private const string Advice =
-            "Try again. If it keeps failing, a virus scanner may be blocking it, or the blueprint's author has to "
-                + "choose another version of the loader.";
 
         private static async Task RunAsync(
             LoaderStep step, string folder, string java, Func<StartCommand, Task<ToolResult>> run)
@@ -123,21 +119,17 @@ namespace lunch.Models.Games
             }
             catch (Exception e) when (e is Win32Exception or InvalidOperationException)
             {
-                throw new GameFilesException(
-                    $"The loader can't be installed, because Windows refused to start its Java. {Advice} "
-                        + $"Reason: {e.Message}",
-                    e);
+                throw new GameFilesException(Texts.Now.LoaderJavaRefused(e.Message), e);
             }
 
             if (result.ExitCode != 0)
             {
                 throw new GameFilesException(
-                    $"The loader can't be installed, because its step \"{step.Name}\" failed (code {result.ExitCode}). "
-                        + $"{Advice} Its last words: {result.LastLines}");
+                    Texts.Now.LoaderStepFailed(step.Name, result.ExitCode, result.LastLines));
             }
 
             foreach (var (path, sha1) in step.Outputs)
-                Check(path, sha1, $"The step \"{step.Name}\" of the loader's installer");
+                Check(path, sha1, Texts.Now.InstallerStep(step.Name));
         }
 
         private static void Check(string path, string sha1, string maker)
@@ -150,7 +142,7 @@ namespace lunch.Models.Games
                     return;
             }
 
-            throw new GameFilesException($"{maker} didn't make the right \"{Path.GetFileName(path)}\". {Advice}");
+            throw new GameFilesException(Texts.Now.MadeWrongFile(maker, Path.GetFileName(path)));
         }
 
         private static string MainClassOf(string jarPath)
@@ -172,13 +164,11 @@ namespace lunch.Models.Games
                 // Its hash was right, so it was always like this.
             }
 
-            throw new GameFilesException(
-                $"The loader's installer uses \"{Path.GetFileName(jarPath)}\", which isn't a program. Ask the "
-                    + "blueprint's author to choose another version of the loader.");
+            throw new GameFilesException(Texts.Now.NotAProgram(Path.GetFileName(jarPath)));
         }
 
         private static Stream Open(ZipArchive jar, string name) =>
-            jar.GetEntry(name.TrimStart('/'))?.Open() ?? throw new InvalidDataException($"\"{name}\" is missing in it.");
+            jar.GetEntry(name.TrimStart('/'))?.Open() ?? throw new InvalidDataException(Texts.Now.MissingInside(name));
 
         [GeneratedRegex(@"\r?\n ")]
         private static partial Regex LineBreakInValue();
@@ -249,7 +239,7 @@ namespace lunch.Models.Games
                 {
                     var file = new LockedFile(
                         artifact.RequiredSha1("sha1"), [new WebPlace(artifact.RequiredUrl("url"))]);
-                    downloads.Add(path, new WantedFile(file, target, $"The loader's file {path}"));
+                    downloads.Add(path, new WantedFile(file, target, Texts.Now.LoaderFile(path)));
                 }
                 else if (isPacked)
                 {
@@ -284,8 +274,7 @@ namespace lunch.Models.Games
 
                 if (task?.StartsWith("DOWNLOAD", StringComparison.OrdinalIgnoreCase) == true)
                 {
-                    throw new FormatException(
-                        $"its step \"{task}\" downloads something in a way that this version of lunch doesn't know.");
+                    throw new FormatException(Texts.Now.StepDownloads(task));
                 }
 
                 var program = PlaceOf(step.RequiredText("jar"));
@@ -317,14 +306,13 @@ namespace lunch.Models.Games
                     || Fill(version, data) != minecraft.Id
                     || CoordinateOf(output, data) is not { } path)
                 {
-                    throw new FormatException(
-                        $"its step \"{MappingsTask}\" is of a kind that this version of lunch doesn't know.");
+                    throw new FormatException(Texts.Now.StepUnknown(MappingsTask));
                 }
 
                 var file = minecraft.Mappings
-                    ?? throw new FormatException("it needs Mojang's list of names, and this Minecraft has none.");
+                    ?? throw new FormatException(Texts.Now.NoListOfNames);
                 var target = Path.Combine(folders.SharedMappings, file.Sha1 + ".txt");
-                downloads.Add(path, new WantedFile(file, target, "Mojang's list of names"));
+                downloads.Add(path, new WantedFile(file, target, Texts.Now.MojangNames));
                 places[path] = target;
             }
 
@@ -362,8 +350,7 @@ namespace lunch.Models.Games
                     "LIBRARY_DIR" => folders.Libraries,
                     "ROOT" => folders.Work,
                     var name when data.TryGetValue(name, out var value) => ValueOf(value),
-                    _ => throw new FormatException(
-                        $"it asks for \"{match.Value}\", which this version of lunch doesn't know."),
+                    _ => throw new FormatException(Texts.Now.AsksForUnknown(match.Value)),
                 });
             }
 
@@ -379,7 +366,7 @@ namespace lunch.Models.Games
                 var entry = value.TrimStart('/');
 
                 if (!JsonFields.IsSafePath(entry) || jar.GetEntry(entry) is null)
-                    throw new FormatException($"\"{value}\" is missing in it.");
+                    throw new FormatException(Texts.Now.MissingInside(value));
 
                 var target = LoaderFolders.At(folders.Work, entry);
                 packed.TryAdd(target, new PackedFile(entry, target, null));
