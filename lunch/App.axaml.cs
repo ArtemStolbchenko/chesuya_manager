@@ -27,16 +27,20 @@ namespace lunch
             var services = servicesCollection.BuildServiceProvider();
             if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
             {
+                var viewModel = services.GetRequiredService<MainWindowViewModel>();
                 desktop.MainWindow = new MainWindow
                 {
-                    DataContext = services.GetRequiredService<MainWindowViewModel>(),
+                    DataContext = viewModel,
                 };
 
-                // Saves the last events before lunch closes.
+                // Saves the last events and settings before lunch closes.
                 desktop.Exit += (_, _) => services.Dispose();
 
                 // Comes after the window, which shows every event from here on.
                 services.GetRequiredService<EventLog>().Info("lunch was started.");
+
+                // Not waited for, so the window opens right away.
+                _ = viewModel.LoadAsync();
             }
 
             base.OnFrameworkInitializationCompleted();

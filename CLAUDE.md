@@ -30,10 +30,13 @@ without having seen it pass.
 - `lunch/Domain/Sources`: where a modpack comes from (`Github`, `Folder`, ...)
 - `lunch/Domain/Data`: the input each source needs (`*Prerequisites`)
 - `lunch/Domain/Modpacks`: services that pick a source and load a modpack
-- `lunch/Persistence`: saves state to `.glek` files through a timed queue
+- `lunch/Domain/Players`: what counts as a valid username
+- `lunch/Persistence`: `Settings`, what lunch remembers between starts. To remember
+  something new, add a property to `SettingsValues`
 - `lunch/ViewModels`, `lunch/Views`: UI
 - `lunch/ServiceCollectionExtensions.cs`: dependency injection registrations
-- `lunch.Tests`: tests, in folders that mirror `lunch/Domain`
+- `lunch.Tests`: tests, in folders that mirror `lunch/Domain` and the
+  rest of `lunch`
 
 ## Conventions
 

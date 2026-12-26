@@ -1,7 +1,7 @@
 ﻿using Avalonia.Threading;
 using lunch.Models.Events;
 using lunch.Models.Modpacks;
-using lunch.Persistence.Files;
+using lunch.Persistence;
 using lunch.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
 using System;
@@ -22,30 +22,15 @@ namespace lunch
         {
 
             return services
-                //.AddFileServiceImplementations()
                 .AddSingleton(_ => new EventLog(Path.Combine(LunchFolder, "events.jsonl")))
+                .AddSingleton(provider => new Settings(
+                    Path.Combine(LunchFolder, "settings.json"),
+                    provider.GetRequiredService<EventLog>()))
                 .AddSingleton<RunOnUiThread>(action => Dispatcher.UIThread.Post(action))
                 .AddSingleton<EventLogViewModel>()
                 .AddTransient<MainWindowViewModel>()
-                .AddSingleton<IFileUpdateQueue, TickingFileUpdateQueue>()
                 .AddTransient<IModpackService, ModpackService>()
                 .AddTransient<IModpackSourceService, ModpackSourceService>();
-        }
-
-        public static IServiceCollection AddFileServiceImplementations(this IServiceCollection services)
-        {
-            System.Reflection.Assembly.GetExecutingAssembly()
-            .GetTypes()
-            .Where(item => item.GetInterfaces()
-            .Where(i => i.IsGenericType).Any(i => i.GetGenericTypeDefinition() == typeof(IFileBackedItemDictionary<>)) && !item.IsAbstract && !item.IsInterface)
-            .ToList()
-            .ForEach(assignedTypes =>
-            {
-                var serviceType = assignedTypes.GetInterfaces().First(i => i.GetGenericTypeDefinition() == typeof(IFileBackedItemDictionary<>));
-                services.AddSingleton(serviceType, assignedTypes);
-            });
-
-            return services;
         }
 
     }

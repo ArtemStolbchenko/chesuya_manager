@@ -259,6 +259,7 @@ importing, exporting to a folder, and installing from a full copy.
 ```
 %LOCALAPPDATA%\lunch\
   events.jsonl        the event log, one event per line
+  settings.json       the username and other choices
   sources\            local copies of blueprint repos
   shared\             libraries, assets, Java
   packs\<id>\
