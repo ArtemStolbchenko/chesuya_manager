@@ -4,6 +4,7 @@ using lunch.Models.Events;
 using lunch.Models.Packs;
 using lunch.Models.Sources;
 using lunch.Persistence;
+using lunch.Tests.Games;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -90,22 +91,27 @@ namespace lunch.Tests.Downloading
             SetUpXmcl();
             Create("xmcl data/instances/Chesuya/mods/one.jar", "1");
             Create("xmcl data/instances/Chesuya/mods/two.jar", "2");
-            var blueprint = new Blueprint(
-                "chesuya",
-                "Chesuya",
-                "",
-                new LockedVersion("1.20.1", new LockedFile("minecraft-hash", [])),
-                null,
-                [new Download("mods/a.jar", Locked("1")), new Download("mods/b.jar", Locked("2"))],
-                null);
+            var minecraft = new FakeMinecraft(places);
+            var version = minecraft.Publish();
+            var downloads = Downloads();
+            var packs = new InstalledPacks(lunch, log, downloads, minecraft.Files(lunch, downloads, log));
 
-            var pack = await new InstalledPacks(lunch, log, Downloads()).InstallAsync(
-                new UsableBlueprint(Path.Combine(root, "blueprint"), blueprint));
+            // Another pack already has this Minecraft.
+            Assert.NotNull(await packs.InstallAsync(Blueprint("other")));
+            places.Files.Clear();
+            places.Asked.Clear();
+            reported.Clear();
+
+            var pack = await packs.InstallAsync(Blueprint(
+                "chesuya", new Download("mods/a.jar", Locked("1")), new Download("mods/b.jar", Locked("2"))));
 
             Assert.Equal("1", File.ReadAllText(Path.Combine(pack!.GameFolder, "mods", "a.jar")));
             Assert.Equal("2", File.ReadAllText(Path.Combine(pack.GameFolder, "mods", "b.jar")));
             Assert.Empty(places.Asked);
             Assert.Equal(EventLevel.Info, Assert.Single(reported).Level);
+
+            UsableBlueprint Blueprint(string id, params Download[] wanted) => new(
+                Path.Combine(root, "blueprints", id), new Blueprint(id, id, "", version, null, wanted, null));
         }
 
         [Fact]

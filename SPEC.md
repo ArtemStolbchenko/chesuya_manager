@@ -192,7 +192,9 @@ Only what Chesuya needs:
 - **Places**: nearby files, and the default handler for plain web addresses. That covers
   direct links to files on Modrinth and GitHub.
 - **Loader**: NeoForge for Minecraft 1.20.1.
-- **Java**: from Mojang.
+- **Java**: from Mojang. Its version file only names a kind of Java, without a hash,
+  and what is behind that name changes. So lunch itself holds the hash of the exact Java
+  for each kind. A Minecraft that needs a kind lunch doesn't know needs a newer lunch.
 
 ### Later, as new parts
 

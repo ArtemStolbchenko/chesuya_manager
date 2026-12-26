@@ -1,5 +1,6 @@
 using lunch.Models.Downloading;
 using lunch.Models.Events;
+using lunch.Models.Games;
 using lunch.Models.Packs;
 using lunch.Models.Sources;
 using lunch.Persistence;
@@ -65,12 +66,14 @@ namespace lunch.Tests.ViewModels
         private async Task RunAsync(Action<MainWindowViewModel> use)
         {
             using var settings = new Settings(Path.Combine(root, "settings.json"), log);
+            var downloads = new Downloads([], log, root);
+            var packs = new InstalledPacks(root, log, downloads, new GameFiles(root, downloads, log));
             var window = new MainWindowViewModel(
                 new EventLogViewModel(log, action => action()),
                 new BlueprintListViewModel(
                     new FolderSource(settings),
                     new FolderSource(settings),
-                    new InstalledPacks(root, log, new Downloads([], log, root)),
+                    packs,
                     settings,
                     log),
                 settings);
