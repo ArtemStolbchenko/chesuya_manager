@@ -31,7 +31,8 @@ without having seen it pass.
   `IBlueprintSource`, like `FolderSource`
 - `lunch/Domain/Packs`: the installed packs, and installing one from a blueprint
 - `lunch/Domain/Downloading`: `Downloads` gets a file by its hash from a list of
-  places. Each kind of place has an `IPlaceHandler`, like `WebHandler`
+  places, and does the time limits, retries and resuming. Each kind of place has an
+  `IPlaceHandler`, like `WebHandler`
 - `lunch/Domain/Internet`: `Network`, the only code that may open a connection. A
   test fails if other code uses `System.Net` or `LibGit2Sharp`
 - `lunch/Domain/Players`: what counts as a valid username

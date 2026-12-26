@@ -3,8 +3,10 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace lunch.Models.Internet
@@ -39,20 +41,35 @@ namespace lunch.Models.Internet
         /// Starts downloading an address. Reading the stream can still fail, if the connection
         /// is lost on the way.
         /// </summary>
+        /// <param name="start">How many bytes to skip, to continue a download that was cut off.</param>
+        /// <returns>
+        /// The content, and whether it continues at <paramref name="start"/>. Not every server can
+        /// do that. The others give the whole file.
+        /// </returns>
         /// <exception cref="NoInternetException">This PC has no internet.</exception>
         /// <exception cref="NetworkException">This address doesn't work.</exception>
-        public async Task<Stream> OpenAsync(Uri url)
+        public async Task<(Stream Content, bool Continues)> OpenAsync(
+            Uri url, long start = 0, CancellationToken cancellation = default)
         {
             try
             {
-                var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead)
-                    .ConfigureAwait(false);
+                var response = await SendAsync(url, start, cancellation).ConfigureAwait(false);
+
+                if (start > 0 && IsWrongPart(response, start))
+                {
+                    response.Dispose();
+                    response = await SendAsync(url, 0, cancellation).ConfigureAwait(false);
+                }
 
                 if (response.IsSuccessStatusCode)
-                    return await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
+                {
+                    return (
+                        await response.Content.ReadAsStreamAsync(cancellation).ConfigureAwait(false),
+                        response.StatusCode == HttpStatusCode.PartialContent);
+                }
 
                 using (response)
-                    throw new NetworkException(Describe(response));
+                    throw new NetworkException(Describe(response), mayPass: MayPass(response.StatusCode));
             }
             catch (HttpRequestException e)
             {
@@ -61,7 +78,7 @@ namespace lunch.Models.Internet
 
                 throw new NetworkException($"The server can't be reached. {e.Message}", e);
             }
-            catch (OperationCanceledException e)
+            catch (OperationCanceledException e) when (!cancellation.IsCancellationRequested)
             {
                 // HttpClient reports its own time limits this way.
                 if (!await isOnline().ConfigureAwait(false))
@@ -72,6 +89,25 @@ namespace lunch.Models.Internet
         }
 
         public void Dispose() => client.Dispose();
+
+        private async Task<HttpResponseMessage> SendAsync(Uri url, long start, CancellationToken cancellation)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, url);
+            if (start > 0)
+                request.Headers.Range = new RangeHeaderValue(start, null);
+
+            return await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellation)
+                .ConfigureAwait(false);
+        }
+
+        // Also when the server says that its file isn't longer than what is already there.
+        private static bool IsWrongPart(HttpResponseMessage response, long start) =>
+            response.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable
+            || (response.StatusCode == HttpStatusCode.PartialContent
+                && response.Content.Headers.ContentRange?.From != start);
+
+        private static bool MayPass(HttpStatusCode status) =>
+            status is HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests || (int)status >= 500;
 
         private static string Describe(HttpResponseMessage response)
         {

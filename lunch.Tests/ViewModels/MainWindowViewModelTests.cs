@@ -67,7 +67,7 @@ namespace lunch.Tests.ViewModels
             using var settings = new Settings(Path.Combine(root, "settings.json"), log);
             var window = new MainWindowViewModel(
                 new EventLogViewModel(log, action => action()),
-                new BlueprintListViewModel(new FolderSource(settings), new InstalledPacks(root, log, new Downloads([], log)), settings, log),
+                new BlueprintListViewModel(new FolderSource(settings), new InstalledPacks(root, log, new Downloads([], log, root)), settings, log),
                 settings);
             await window.LoadAsync();
             use(window);
