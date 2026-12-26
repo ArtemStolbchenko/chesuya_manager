@@ -74,6 +74,9 @@ blueprints/
   vanilla. Everything under `files/` is optional.
 - lunch fills in addresses and hashes when a blueprint is created. Nobody types
   them.
+- A field lunch doesn't know is an error, so a typo can't silently remove the
+  loader. Adding a field therefore means raising `formatVersion`.
+- `files/` holds normal files and folders only, no links.
 - A blueprint that is invalid, or that would write outside its pack's folder, is
   rejected with a readable message.
 - `downloads` is for mods, shader packs, texture packs and any other file that can

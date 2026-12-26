@@ -11,20 +11,23 @@ of guessing.
 ## Commands
 
 - Build: `dotnet build lunch.sln`
+- Test: `dotnet test lunch.sln`
 - Run: `dotnet run --project lunch`
 
-CI builds Debug and Release on every pull request. If you can't build locally
+CI builds and tests Debug and Release on every pull request. If you can't build locally
 (no NuGet access), say so and rely on CI. Never report a build as passing
 without having seen it pass.
 
 ## Layout
 
+- `lunch/Domain/Blueprints`: reads and checks a blueprint folder
 - `lunch/Domain/Sources`: where a modpack comes from (`Github`, `Folder`, ...)
 - `lunch/Domain/Data`: the input each source needs (`*Prerequisites`)
 - `lunch/Domain/Modpacks`: services that pick a source and load a modpack
 - `lunch/Persistence`: saves state to `.glek` files through a timed queue
 - `lunch/ViewModels`, `lunch/Views`: UI
 - `lunch/ServiceCollectionExtensions.cs`: dependency injection registrations
+- `lunch.Tests`: tests, in folders that mirror `lunch/Domain`
 
 ## Conventions
 

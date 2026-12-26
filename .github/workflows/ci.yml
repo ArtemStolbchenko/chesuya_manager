@@ -22,5 +22,4 @@ jobs:
         with:
           dotnet-version: 9.0.x
       - run: dotnet build lunch.sln -c ${{ matrix.configuration }}
-      # Runs once the solution has a test project; does nothing until then.
       - run: dotnet test lunch.sln -c ${{ matrix.configuration }} --no-build
