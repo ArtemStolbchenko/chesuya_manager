@@ -12,7 +12,7 @@ namespace lunch.Models.Blueprints
         public const string FileName = "blueprint.json";
         public const string FilesFolderName = "files";
 
-        private const int SupportedFormat = 1;
+        public const int SupportedFormat = 1;
 
         /// <exception cref="InvalidBlueprintException">The blueprint is missing, unreadable or invalid.</exception>
         public static Blueprint Read(string blueprintFolder)

@@ -191,6 +191,27 @@ namespace lunch.Tests.Downloading
         }
 
         [Fact]
+        public async Task File_that_is_busy_for_a_moment_is_still_kept()
+        {
+            var file = Path.Combine(root, "busy");
+            File.WriteAllText(file, "abc");
+            const string hash = "a9993e364706816aba3e25717850c26c9cd0d89d";
+
+            // Something in its place stops the move on every system, like a virus scanner does on Windows.
+            var inTheWay = Directory.CreateDirectory(Path.Combine(kept, hash));
+            var clearing = Task.Run(async () =>
+            {
+                await Task.Delay(300);
+                inTheWay.Delete();
+            });
+
+            Downloads().Keep(file, hash);
+
+            await clearing;
+            Assert.Equal("abc", File.ReadAllText(inTheWay.FullName));
+        }
+
+        [Fact]
         public async Task Only_a_few_files_are_fetched_at_the_same_time()
         {
             var now = 0;

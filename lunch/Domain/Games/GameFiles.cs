@@ -19,7 +19,8 @@ namespace lunch.Models.Games
     /// &lt;version&gt;/&lt;version&gt;.jar    the game
     /// java.json                  Mojang's list of Java's files
     /// natives/                   what the game unpacks for itself while it runs
-    /// loader/installer.jar       only with a loader, just like the next one
+    /// loader/installer.jar       only with a loader, just like the next two
+    /// loader/made.json           the hashes of what the installer made
     /// libraries/                 the loader, its libraries, and the changed game it made
     /// </code>
     /// Shared between packs:
@@ -31,7 +32,7 @@ namespace lunch.Models.Games
     /// mappings/&lt;hash&gt;.txt        Mojang's lists of names, for installing loaders
     /// </code>
     /// </summary>
-    internal sealed class GameFiles
+    internal sealed partial class GameFiles
     {
         public const string JavaListFileName = "java.json";
 
@@ -82,21 +83,27 @@ namespace lunch.Models.Games
         /// <param name="loader">Null means vanilla Minecraft.</param>
         /// <param name="pack">The id of the pack it is for.</param>
         /// <param name="progress">Told how many files are ready, and how many there are.</param>
+        /// <param name="java">
+        /// The list of Java's files, for a pack that already has one. Null means the one that this lunch
+        /// uses for new packs.
+        /// </param>
+        /// <returns>The list of Java's files that was used.</returns>
         /// <exception cref="GameFilesException">lunch can't use this version.</exception>
         /// <exception cref="DownloadFailedException">A file can't be found anywhere.</exception>
         /// <exception cref="IOException">A file can't be saved.</exception>
         /// <exception cref="UnauthorizedAccessException">A file can't be saved.</exception>
-        public Task PrepareAsync(
+        public Task<LockedFile> PrepareAsync(
             LockedVersion minecraft,
             string folder,
             LoaderVersion? loader = null,
             string? pack = null,
-            Action<int, int>? progress = null) =>
+            Action<int, int>? progress = null,
+            LockedFile? java = null) =>
             Task.Run(async () =>
             {
                 try
                 {
-                    await PrepareOrThrowAsync(minecraft, folder, loader, pack, progress);
+                    return await PrepareOrThrowAsync(minecraft, folder, loader, pack, progress, java);
                 }
                 catch
                 {
@@ -222,12 +229,13 @@ namespace lunch.Models.Games
         private static GameFilesException Changed(string path) =>
             new($"A file it needs is missing or was changed: \"{path}\".");
 
-        private async Task PrepareOrThrowAsync(
+        private async Task<LockedFile> PrepareOrThrowAsync(
             LockedVersion minecraft,
             string folder,
             LoaderVersion? loader,
             string? pack,
-            Action<int, int>? progress)
+            Action<int, int>? progress,
+            LockedFile? javaList)
         {
             RejectUnknown(minecraft, loader);
 
@@ -244,7 +252,7 @@ namespace lunch.Models.Games
                         + "the blueprint's author to correct it.");
             }
 
-            if (!javaLists.TryGetValue(version.JavaComponent, out var javaList))
+            if (javaList is null && !javaLists.TryGetValue(version.JavaComponent, out javaList))
             {
                 throw new GameFilesException(
                     $"Minecraft {version.Id} needs a Java that this version of lunch doesn't know, called "
@@ -323,6 +331,7 @@ namespace lunch.Models.Games
                     var java = Path.Combine(sharedFolder, "java", javaList.Sha1, "bin", "javaw.exe");
                     await InstallerOf(loader!.Type).InstallAsync(plan, java, FinishOne);
                     TryDelete(loaderFolders.Work);
+                    SaveMade(plan, folder);
                 }
             }
             catch
@@ -342,6 +351,7 @@ namespace lunch.Models.Games
             }
 
             Directory.Delete(arriving, recursive: true);
+            return javaList;
         }
 
         private IEnumerable<WantedFile> Shared(

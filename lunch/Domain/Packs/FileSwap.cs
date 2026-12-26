@@ -12,7 +12,9 @@ namespace lunch.Models.Packs
     internal sealed record FileChange(string Path, string? OldSha1, string? NewSha1);
 
     /// <param name="NewFolders">The folders that didn't exist before, from the outside in.</param>
-    internal sealed record FileSwapList(IReadOnlyList<FileChange> Changes, IReadOnlyList<string> NewFolders);
+    /// <param name="ReplacesVersions">Whether the pack also gets another folder with its Minecraft and loader.</param>
+    internal sealed record FileSwapList(
+        IReadOnlyList<FileChange> Changes, IReadOnlyList<string> NewFolders, bool ReplacesVersions = false);
 
     /// <summary>
     /// Changes the files of an installed pack all at once, or not at all.
@@ -23,12 +25,13 @@ namespace lunch.Models.Packs
     /// swap isn't done, and <see cref="Undo"/> can put everything back, also after a crash and also
     /// if it was cut off itself.
     /// </summary>
-    /// <param name="moveFile">Moves a file, and replaces an existing one only if the last value is true.</param>
-    internal sealed class FileSwap(string packFolder, Action<string, string, bool> moveFile)
+    /// <param name="move">See <see cref="Move"/>.</param>
+    internal sealed class FileSwap(string packFolder, Action<string, string, bool> move)
     {
         public const string ListFileName = "changes.json";
 
         private const string OldFolderName = "old";
+        private const string OldVersionsFolderName = "old-versions";
 
         public string Folder { get; } = Path.Combine(packFolder, "update");
 
@@ -38,8 +41,24 @@ namespace lunch.Models.Packs
 
         private string GameFolder => Path.Combine(packFolder, Pack.GameFolderName);
 
+        private string Versions => Path.Combine(packFolder, Pack.VersionsFolderName);
+
+        private string NewVersions => Path.Combine(Folder, Pack.VersionsFolderName);
+
+        private string OldVersions => Path.Combine(Folder, OldVersionsFolderName);
+
+        /// <summary>Moves a file or a whole folder, and replaces an existing file only if the last value is true.</summary>
+        public static void Move(string from, string to, bool replace)
+        {
+            if (Directory.Exists(from))
+                Directory.Move(from, to);
+            else
+                File.Move(from, to, replace);
+        }
+
         /// <param name="prepared">
-        /// A folder with the new files in "game", the new pack.json and the list of changes.
+        /// A folder with the new files in "game", the new pack.json and the list of changes. Also "versions",
+        /// if that is replaced.
         /// </param>
         /// <exception cref="InstallFailedException">
         /// A file is in use or was changed in the meantime. Call <see cref="Undo"/>.
@@ -59,7 +78,7 @@ namespace lunch.Models.Packs
             foreach (var change in list.Changes.Where(c => c.OldSha1 is not null))
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(Old(change))!);
-                InPack(change.Path, () => moveFile(InGame(change), Old(change), false));
+                InPack(change.Path, () => move(InGame(change), Old(change), false));
 
                 if (UpdatePlan.Hash(Old(change)) != change.OldSha1)
                 {
@@ -70,15 +89,24 @@ namespace lunch.Models.Packs
                 }
             }
 
+            if (list.ReplacesVersions)
+            {
+                // One that is missing completely can be repaired too.
+                if (Directory.Exists(Versions))
+                    InPack(Pack.VersionsFolderName, () => move(Versions, OldVersions, false));
+
+                InPack(Pack.VersionsFolderName, () => move(NewVersions, Versions, false));
+            }
+
             foreach (var folder in list.NewFolders)
                 InPack(folder, () => Directory.CreateDirectory(Path.Combine(GameFolder, folder)));
 
             foreach (var change in list.Changes.Where(c => c.NewSha1 is not null))
-                InPack(change.Path, () => moveFile(New(change), InGame(change), false));
+                InPack(change.Path, () => move(New(change), InGame(change), false));
 
             InPack(
                 Pack.RecordFileName,
-                () => moveFile(NewRecord, Path.Combine(packFolder, Pack.RecordFileName), true));
+                () => move(NewRecord, Path.Combine(packFolder, Pack.RecordFileName), true));
         }
 
         /// <summary>Puts every file back. Can be repeated until it works.</summary>
@@ -93,7 +121,7 @@ namespace lunch.Models.Packs
                     InPack(change.Path, () =>
                     {
                         if (UpdatePlan.Hash(InGame(change)) == change.NewSha1)
-                            moveFile(InGame(change), New(change), false);
+                            move(InGame(change), New(change), false);
                     });
                 }
             }
@@ -105,7 +133,16 @@ namespace lunch.Models.Packs
             }
 
             foreach (var change in list.Changes.Where(c => File.Exists(Old(c))))
-                InPack(change.Path, () => moveFile(Old(change), InGame(change), false));
+                InPack(change.Path, () => move(Old(change), InGame(change), false));
+
+            if (list.ReplacesVersions)
+            {
+                if (!Directory.Exists(NewVersions) && Directory.Exists(Versions))
+                    InPack(Pack.VersionsFolderName, () => move(Versions, NewVersions, false));
+
+                if (Directory.Exists(OldVersions))
+                    InPack(Pack.VersionsFolderName, () => move(OldVersions, Versions, false));
+            }
 
             // From here on there is nothing to put back. This has to come before anything else in
             // the folder is deleted.
@@ -115,13 +152,11 @@ namespace lunch.Models.Packs
         /// <summary>Windows doesn't delete files that are marked as read-only.</summary>
         public void AllowDeleting()
         {
-            var old = Path.Combine(Folder, OldFolderName);
-
-            if (!Directory.Exists(old))
-                return;
-
-            foreach (var file in Directory.EnumerateFiles(old, "*", SearchOption.AllDirectories))
-                File.SetAttributes(file, FileAttributes.Normal);
+            foreach (var old in new[] { Path.Combine(Folder, OldFolderName), OldVersions }.Where(Directory.Exists))
+            {
+                foreach (var file in Directory.EnumerateFiles(old, "*", SearchOption.AllDirectories))
+                    File.SetAttributes(file, FileAttributes.Normal);
+            }
         }
 
         private string InGame(FileChange change) => Path.Combine(GameFolder, change.Path);

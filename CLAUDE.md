@@ -20,6 +20,9 @@ means. Work on one ticket at a time and update its status and checkboxes.
 - Test with the real servers: the same as Test, with `LUNCH_REAL_SERVERS=1` set. Downloads
   a whole Minecraft and NeoForge, so it isn't part of CI. Outside Windows it needs `java`
 
+`.github/workflows/weekly-check.yml` runs `lunch.Tests/WeeklyCheck` against the real servers every
+Monday: it tries every place in the blueprints on GitHub and installs each one, on Windows.
+
 CI builds and tests Debug and Release on every pull request. If you can't build locally
 (no NuGet access), say so and rely on CI. Never report a build as passing
 without having seen it pass.
@@ -33,7 +36,9 @@ without having seen it pass.
   `IBlueprintSource`: `FolderSource`, and `GitSource` for a repo on GitHub
 - `lunch/Domain/Packs`: the installed packs, and installing one from a blueprint. For
   updates, `UpdatePlan` decides what happens to each file, and `FileSwap` changes them all
-  at once or not at all. `InstalledPacks.Play.cs` starts a pack and waits for the game
+  at once or not at all. `InstalledPacks.Play.cs` checks a pack's files,
+  starts it and waits for the game. `InstalledPacks.Repair.cs` brings back missing and damaged
+  files, and copies the worlds before an update changes Minecraft or the loader
 - `lunch/Domain/Downloading`: `Downloads` gets a file by its hash from a list of
   places, and does the time limits, retries and resuming. Each kind of place has an
   `IPlaceHandler`, like `WebHandler`. `NearbyFiles` finds files already on this PC,
@@ -42,6 +47,9 @@ without having seen it pass.
   assets and Java for 64-bit Windows. The exact Java is chosen in `JavaLists`. Each kind of
   loader has an `ILoaderInstaller`, like `NeoForge`, which runs the steps of an `InstallerJar`.
   `StartCommand` is what Windows is asked to start
+- `lunch/Domain/Creating`: turns a game folder into a blueprint. `BlueprintMaker` does it,
+  `FolderScan` knows what never goes in, `PrivateThings` finds names and secrets, and
+  `Modrinth` looks files up by hash. `OfficialVersions` in `Games` finds the versions to lock
 - `lunch/Domain/Internet`: `Network`, the only code that may open a connection, and
   `GitCopy`, the copy of a git repo that it fetches into. A
   test fails if other code uses `System.Net` or `LibGit2Sharp`

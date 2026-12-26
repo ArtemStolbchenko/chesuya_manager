@@ -6,6 +6,7 @@ using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -27,12 +28,17 @@ namespace lunch.Models.Internet
         private readonly HttpClient client;
         private readonly Func<Task<bool>> isOnline;
         private readonly TimeSpan gitSilenceLimit;
+        private readonly TimeSpan[] textPauses;
 
         /// <param name="handler">Replaces the real connection in tests.</param>
         /// <param name="isOnline">Replaces the check for internet in tests.</param>
         /// <param name="gitSilenceLimit">How long a git server may send nothing, shorter in tests.</param>
+        /// <param name="textPauses">How long to wait before each new try to read a text, shorter in tests.</param>
         public Network(
-            HttpMessageHandler? handler = null, Func<Task<bool>>? isOnline = null, TimeSpan? gitSilenceLimit = null)
+            HttpMessageHandler? handler = null,
+            Func<Task<bool>>? isOnline = null,
+            TimeSpan? gitSilenceLimit = null,
+            TimeSpan[]? textPauses = null)
         {
             client = new HttpClient(handler ?? new SocketsHttpHandler { ConnectTimeout = ConnectTimeout });
 
@@ -40,6 +46,7 @@ namespace lunch.Models.Internet
             client.DefaultRequestHeaders.UserAgent.ParseAdd("lunch");
             this.isOnline = isOnline ?? IsOnlineAsync;
             this.gitSilenceLimit = gitSilenceLimit ?? GitSilenceLimit;
+            this.textPauses = textPauses ?? [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(3)];
         }
 
         /// <summary>
@@ -56,40 +63,50 @@ namespace lunch.Models.Internet
         public async Task<(Stream Content, bool Continues)> OpenAsync(
             Uri url, long start = 0, CancellationToken cancellation = default)
         {
-            try
-            {
-                var response = await SendAsync(url, start, cancellation).ConfigureAwait(false);
-
-                if (start > 0 && IsWrongPart(response, start))
+            return await TranslateAsync(
+                async () =>
                 {
-                    response.Dispose();
-                    response = await SendAsync(url, 0, cancellation).ConfigureAwait(false);
-                }
+                    var response = await SendAsync(url, start, cancellation).ConfigureAwait(false);
 
-                if (response.IsSuccessStatusCode)
+                    if (start > 0 && IsWrongPart(response, start))
+                    {
+                        response.Dispose();
+                        response = await SendAsync(url, 0, cancellation).ConfigureAwait(false);
+                    }
+
+                    if (response.IsSuccessStatusCode)
+                    {
+                        return (
+                            await response.Content.ReadAsStreamAsync(cancellation).ConfigureAwait(false),
+                            response.StatusCode == HttpStatusCode.PartialContent);
+                    }
+
+                    using (response)
+                        throw new NetworkException(Describe(response), mayPass: MayPass(response.StatusCode));
+                },
+                cancellation).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Gets a short text, such as the answer of a service. Tries a few times if the failure may
+        /// pass.
+        /// </summary>
+        /// <param name="json">What to send along as a question. Null means only asking for the address.</param>
+        /// <exception cref="NoInternetException">This PC has no internet.</exception>
+        /// <exception cref="NetworkException">This address doesn't work.</exception>
+        public async Task<string> ReadTextAsync(Uri url, string? json = null)
+        {
+            for (var attempt = 0; ; attempt++)
+            {
+                try
                 {
-                    return (
-                        await response.Content.ReadAsStreamAsync(cancellation).ConfigureAwait(false),
-                        response.StatusCode == HttpStatusCode.PartialContent);
+                    return await TranslateAsync(() => AskAsync(url, json), default).ConfigureAwait(false);
                 }
-
-                using (response)
-                    throw new NetworkException(Describe(response), mayPass: MayPass(response.StatusCode));
-            }
-            catch (HttpRequestException e)
-            {
-                if (CouldBeOffline(e) && !await isOnline().ConfigureAwait(false))
-                    throw new NoInternetException(e);
-
-                throw new NetworkException($"The server can't be reached. {e.Message}", e);
-            }
-            catch (OperationCanceledException e) when (!cancellation.IsCancellationRequested)
-            {
-                // HttpClient reports its own time limits this way.
-                if (!await isOnline().ConfigureAwait(false))
-                    throw new NoInternetException(e);
-
-                throw new NetworkException("The server didn't answer in time.", e);
+                catch (NetworkException e)
+                    when (e is { MayPass: true } and not NoInternetException && attempt < textPauses.Length)
+                {
+                    await Task.Delay(textPauses[attempt]).ConfigureAwait(false);
+                }
             }
         }
 
@@ -136,6 +153,44 @@ namespace lunch.Models.Internet
         }
 
         public void Dispose() => client.Dispose();
+
+        /// <summary>Turns everything that goes wrong into a <see cref="NetworkException"/>.</summary>
+        private async Task<T> TranslateAsync<T>(Func<Task<T>> use, CancellationToken cancellation)
+        {
+            try
+            {
+                return await use().ConfigureAwait(false);
+            }
+            catch (HttpRequestException e)
+            {
+                if (CouldBeOffline(e) && !await isOnline().ConfigureAwait(false))
+                    throw new NoInternetException(e);
+
+                throw new NetworkException($"The server can't be reached. {e.Message}", e);
+            }
+            catch (OperationCanceledException e) when (!cancellation.IsCancellationRequested)
+            {
+                // HttpClient reports its own time limits this way.
+                if (!await isOnline().ConfigureAwait(false))
+                    throw new NoInternetException(e);
+
+                throw new NetworkException("The server didn't answer in time.", e);
+            }
+        }
+
+        private async Task<string> AskAsync(Uri url, string? json)
+        {
+            using var request = new HttpRequestMessage(json is null ? HttpMethod.Get : HttpMethod.Post, url);
+            if (json is not null)
+                request.Content = new StringContent(json, Encoding.UTF8, "application/json");
+
+            // Waits for the whole answer, so that the client's time limit covers all of it.
+            using var response = await client.SendAsync(request).ConfigureAwait(false);
+
+            return response.IsSuccessStatusCode
+                ? await response.Content.ReadAsStringAsync().ConfigureAwait(false)
+                : throw new NetworkException(Describe(response), mayPass: MayPass(response.StatusCode));
+        }
 
         private async Task<HttpResponseMessage> SendAsync(Uri url, long start, CancellationToken cancellation)
         {

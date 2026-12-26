@@ -1,0 +1,124 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:lunch.ViewModels"
+             xmlns:creating="using:lunch.Models.Creating"
+             x:Class="lunch.Views.NewBlueprintView"
+             x:DataType="vm:NewBlueprintViewModel">
+
+    <UserControl.Resources>
+        <DataTemplate x:Key="Section" x:DataType="creating:MadeSection">
+            <StackPanel Margin="0,0,0,16" Spacing="4">
+                <TextBlock Text="{Binding Heading}" FontWeight="Bold"/>
+                <TextBlock Text="{Binding Advice}"
+                           IsVisible="{Binding Advice, Converter={x:Static ObjectConverters.IsNotNull}}"
+                           TextWrapping="Wrap"/>
+                <SelectableTextBlock Text="{Binding Text}" TextWrapping="Wrap" Opacity="0.7"/>
+            </StackPanel>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Border IsVisible="{Binding IsOpen}"
+            Background="{DynamicResource SystemControlBackgroundAltHighBrush}"
+            CornerRadius="8"
+            Padding="16">
+        <DockPanel>
+            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                <Button DockPanel.Dock="Right" Content="Close" Command="{Binding CloseCommand}"/>
+                <TextBlock Text="Make a blueprint"
+                           FontSize="20"
+                           FontWeight="Bold"
+                           VerticalAlignment="Center"/>
+            </DockPanel>
+
+            <ScrollViewer>
+                <Panel>
+                    <!-- The questions -->
+                    <StackPanel IsVisible="{Binding IsAsking}"
+                                Spacing="12"
+                                MaxWidth="620"
+                                HorizontalAlignment="Stretch">
+                        <TextBlock TextWrapping="Wrap"
+                                   Text="Turns a game folder, such as an instance of XMCL, into a blueprint. The game folder stays as it is, and nothing is published."/>
+                        <StackPanel IsEnabled="{Binding !MakeCommand.IsRunning}" Spacing="12">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="Choose game folder" Click="OnChooseGameClick"/>
+                                <TextBlock Text="{Binding From.Path, FallbackValue='Game folder'}"
+                                           VerticalAlignment="Center"
+                                           TextWrapping="Wrap"
+                                           Margin="0,0,12,0"/>
+                            </DockPanel>
+                            <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8">
+                                <TextBlock Text="Name" VerticalAlignment="Center"/>
+                                <TextBox Grid.Column="1"
+                                         Text="{Binding Name}"
+                                         AutomationProperties.Name="Name"/>
+                                <TextBlock Grid.Row="1" Text="Folder name" VerticalAlignment="Center"/>
+                                <TextBox Grid.Row="1"
+                                         Grid.Column="1"
+                                         Text="{Binding Id}"
+                                         ToolTip.Tip="Don't change it once friends have the pack, or they get a second one."
+                                         AutomationProperties.Name="Folder name"/>
+                                <TextBlock Grid.Row="2" Text="Minecraft" VerticalAlignment="Center"/>
+                                <TextBox Grid.Row="2"
+                                         Grid.Column="1"
+                                         Text="{Binding Minecraft}"
+                                         PlaceholderText="Such as 1.20.1"
+                                         AutomationProperties.Name="Minecraft"/>
+                                <TextBlock Grid.Row="3" Text="NeoForge" VerticalAlignment="Center"/>
+                                <TextBox Grid.Row="3"
+                                         Grid.Column="1"
+                                         Text="{Binding NeoForge}"
+                                         PlaceholderText="Such as 47.1.106, or empty for none"
+                                         AutomationProperties.Name="NeoForge"/>
+                            </Grid>
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="Choose where to save" Click="OnChooseSaveInClick"/>
+                                <TextBlock Text="{Binding SaveIn, TargetNullValue='Save it in, such as your copy of the blueprint repo'}"
+                                           VerticalAlignment="Center"
+                                           TextWrapping="Wrap"
+                                           Margin="0,0,12,0"/>
+                            </DockPanel>
+                        </StackPanel>
+                        <TextBlock Text="{Binding Problem}"
+                                   IsVisible="{Binding Problem, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                   Foreground="OrangeRed"
+                                   TextWrapping="Wrap"/>
+                        <TextBlock Text="It wasn't made. The notice below says why."
+                                   IsVisible="{Binding HasFailed}"
+                                   Foreground="OrangeRed"
+                                   TextWrapping="Wrap"/>
+                        <Button Content="Make blueprint" Command="{Binding MakeCommand}"/>
+                        <StackPanel IsVisible="{Binding Progress, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                    Spacing="4">
+                            <TextBlock Text="{Binding ProgressText}"/>
+                            <ProgressBar Maximum="{Binding Progress.Total, FallbackValue=1}"
+                                         Value="{Binding Progress.Finished, FallbackValue=0}"/>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- The result -->
+                    <StackPanel IsVisible="{Binding !IsAsking}" Margin="0,0,16,0">
+                        <SelectableTextBlock Text="{Binding Made.Summary, FallbackValue=''}" TextWrapping="Wrap"/>
+                        <TextBlock Text="The list of blueprints now shows this folder, so you can install the pack and try it. &quot;Use GitHub&quot; goes back."
+                                   TextWrapping="Wrap"
+                                   Margin="0,8,0,16"/>
+                        <TextBlock Text="Check before you publish it"
+                                   IsVisible="{Binding Made.ToCheck.Count, FallbackValue=0}"
+                                   FontSize="16"
+                                   FontWeight="Bold"
+                                   Foreground="Orange"
+                                   Margin="0,0,0,8"/>
+                        <ItemsControl ItemsSource="{Binding Made.ToCheck, FallbackValue={x:Null}}"
+                                      ItemTemplate="{StaticResource Section}"/>
+                        <TextBlock Text="What ended up where"
+                                   FontSize="16"
+                                   FontWeight="Bold"
+                                   Margin="0,0,0,8"/>
+                        <ItemsControl ItemsSource="{Binding Made.Others, FallbackValue={x:Null}}"
+                                      ItemTemplate="{StaticResource Section}"/>
+                    </StackPanel>
+                </Panel>
+            </ScrollViewer>
+        </DockPanel>
+    </Border>
+</UserControl>

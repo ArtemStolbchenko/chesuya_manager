@@ -269,7 +269,8 @@ importing, exporting to a folder, and installing from a full copy.
     versions\         this pack's Minecraft jar and loader
     update.lock       held by lunch while the pack is being updated or played
     game\             mods, config, worlds and everything else
-    update\           only during an update: the old files, to put back if it fails
+    backups\          copies of the worlds, from before an update to another Minecraft or loader
+    update\           only during an update or repair: the old files, to put back if it fails
 ```
 
 lunch never writes to `.minecraft` or to XMCL's folders.
@@ -285,6 +286,23 @@ fields, downloads the file once and saves its hash.
 
 Changing the Minecraft or loader version later is a separate, manual action by
 the pack's author. lunch never does or suggests it by itself.
+
+### From an existing game folder
+
+"Make a blueprint" turns a game folder, such as an XMCL instance, into a blueprint.
+It only reads the game folder, and publishes nothing.
+
+- The versions come from XMCL's `instance.json`, or are typed. lunch looks up their official
+  addresses and hashes.
+- Mods and packs that Modrinth knows by their hash go to `downloads`. If Modrinth can't be
+  asked, nothing is made, because otherwise every mod would end up in `files/`.
+- The rest goes to `files/`, except worlds, logs, screenshots, server lists, maps, caches,
+  switched off mods, launcher files, Minecraft itself, and files that name a player. The last
+  server is removed from `options.txt`.
+- A list shows what ended up where. It starts with what the author has to check before
+  publishing: files that aren't on Modrinth, are too big for GitHub, or may have something
+  private in them.
+- An existing blueprint is never replaced, because it may have been changed by hand.
 
 ## Flow 2: import
 

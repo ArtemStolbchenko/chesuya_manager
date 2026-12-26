@@ -209,34 +209,6 @@ namespace lunch.Tests.Packs
                 reported.Where(e => e.Level == EventLevel.Warning).Select(e => e.File).Order());
         }
 
-        [Theory]
-        [InlineData("1.20.2", "1.2.3", "Minecraft 1.20.1 with neoforge 1.2.3 to Minecraft 1.20.2")]
-        [InlineData("1.20.1", "1.2.4", "to Minecraft 1.20.1 with neoforge 1.2.4")]
-        [InlineData("1.20.1", null, "without a loader")]
-        public async Task Update_that_needs_another_minecraft_or_loader_is_refused(
-            string minecraft, string? loader, string reason)
-        {
-            await InstallAsync([("mods/a", "1")]);
-            var blueprint = BlueprintIs([("mods/a", "2")]);
-            blueprint = blueprint with
-            {
-                Blueprint = blueprint.Blueprint with
-                {
-                    Minecraft = blueprint.Blueprint.Minecraft with { Version = minecraft },
-                    Loader = loader is null ? null : blueprint.Blueprint.Loader! with { Version = loader },
-                },
-            };
-            var before = Everything(lunchFolder);
-            var pack = Assert.Single(await packs.ListAsync());
-            Assert.True(await packs.HasUpdateAsync(blueprint, pack));
-
-            Assert.NotNull(await packs.UpdateAsync(blueprint));
-
-            Assert.Contains(reason, Assert.Single(reported).Message);
-            Assert.Equal(EventLevel.Problem, reported.Single().Level);
-            Assert.Equal(before, Everything(lunchFolder));
-        }
-
         [Fact]
         public async Task Name_and_memory_are_updated_too()
         {
@@ -399,22 +371,22 @@ namespace lunch.Tests.Packs
         public async Task Move_that_fails_at_any_moment_puts_everything_back()
         {
             var (before, after) = await PrepareBigUpdateAsync();
-            var targets = new List<string>();
+            var moves = new List<(string From, string To)>();
             var copy = Copy(lunchFolder);
             await Packs((from, to, replace) =>
             {
-                targets.Add(Path.GetRelativePath(copy, to));
+                moves.Add((Path.GetRelativePath(copy, from), Path.GetRelativePath(copy, to)));
                 File.Move(from, to, replace);
             }, copy).UpdateAsync(blueprint!);
             Assert.Equal(after, Contents(copy));
 
-            // The first, one in the middle, and the last. Each waits for two seconds before giving up.
-            var results = await Task.WhenAll(new[] { 0, targets.Count / 2, targets.Count - 1 }.Select(async i =>
+            // Each of them waits for two seconds before giving up.
+            var results = await Task.WhenAll(moves.Select(async move =>
             {
                 var folder = Copy(lunchFolder);
                 var failing = Packs((from, to, replace) =>
                 {
-                    if (to == Path.Combine(folder, targets[i]) && from != Path.Combine(folder, targets[i]))
+                    if (Path.GetRelativePath(folder, from) == move.From && Path.GetRelativePath(folder, to) == move.To)
                         throw new IOException("In use.");
                     File.Move(from, to, replace);
                 }, folder);
@@ -426,7 +398,7 @@ namespace lunch.Tests.Packs
                 Assert.NotNull(result.Pack);
                 Assert.Equal(before, result.Contents);
             });
-            Assert.Equal(3, reported.Count(e => e.Level == EventLevel.Problem));
+            Assert.Equal(moves.Count, reported.Count(e => e.Level == EventLevel.Problem));
         }
 
         [Fact]

@@ -18,8 +18,6 @@ namespace lunch.Tests.Sources
     /// <summary>Uses a git repo on disk in place of GitHub.</summary>
     public sealed class GitSourceTests : IDisposable
     {
-        private static readonly TimeSpan SilenceLimit = TimeSpan.FromSeconds(1);
-
         private readonly string root = Directory.CreateTempSubdirectory("lunch-tests-").FullName;
         private readonly string origin;
         private readonly string sources;
@@ -39,7 +37,7 @@ namespace lunch.Tests.Sources
             log.Reported += reported.Enqueue;
             settings = new Settings(Path.Combine(root, "settings.json"), log);
             settings.ChangeAsync(s => s with { BlueprintRepo = origin }).Wait();
-            network = new Network(isOnline: () => Task.FromResult(isOnline), gitSilenceLimit: SilenceLimit);
+            network = new Network(isOnline: () => Task.FromResult(isOnline), gitSilenceLimit: TimeSpan.FromSeconds(20));
         }
 
         public void Dispose()
@@ -235,7 +233,10 @@ namespace lunch.Tests.Sources
             server.Start();
             await UseAsync($"http://127.0.0.1:{((IPEndPoint)server.LocalEndpoint).Port}/repo");
 
-            var listing = Start().ListAsync();
+            using var impatient = new Network(
+                isOnline: () => Task.FromResult(isOnline), gitSilenceLimit: TimeSpan.FromSeconds(1));
+
+            var listing = new GitSource(sources, settings, impatient, log, () => now).ListAsync();
 
             var refusal = await Assert.ThrowsAsync<SourceUnavailableException>(
                 () => listing.WaitAsync(TimeSpan.FromSeconds(20)));

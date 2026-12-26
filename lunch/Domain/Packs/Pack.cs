@@ -1,3 +1,4 @@
+using lunch.Models.Blueprints;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json.Serialization;
@@ -20,6 +21,9 @@ namespace lunch.Models.Packs
 
         /// <summary>This pack's own Minecraft, as prepared by GameFiles.</summary>
         public string VersionsFolder => Path.Combine(Folder, VersionsFolderName);
+
+        /// <summary>Copies of the worlds, from before an update to another Minecraft or loader.</summary>
+        public string BackupsFolder => Path.Combine(Folder, "backups");
 
         /// <summary>Why the player can't play it, or null if they can.</summary>
         public string? Problem => Missing is not { } missing
@@ -49,6 +53,13 @@ namespace lunch.Models.Packs
     /// <param name="HasLoader">
     /// False for packs without a loader, and for packs from before lunch installed loaders.
     /// </param>
+    /// <param name="Java">
+    /// The hash of Mojang's list of Java's files. Null for packs from before lunch could repair them.
+    /// </param>
+    /// <param name="Places">
+    /// Where the files can be downloaded, by hash, so that a pack can be repaired when its blueprint has
+    /// changed or is gone. Files that came with the blueprint have none.
+    /// </param>
     internal sealed record PackRecord(
         string Name,
         PackVersion Minecraft,
@@ -56,7 +67,9 @@ namespace lunch.Models.Packs
         int? MemoryMb,
         IReadOnlyList<PackFile> Files,
         bool HasMinecraft = false,
-        bool HasLoader = false);
+        bool HasLoader = false,
+        string? Java = null,
+        IReadOnlyDictionary<string, IReadOnlyList<Place>>? Places = null);
 
     /// <param name="Sha1">The hash of the one file this version is installed from.</param>
     internal sealed record PackVersion(string Version, string Sha1);

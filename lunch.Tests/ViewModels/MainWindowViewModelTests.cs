@@ -1,6 +1,8 @@
+using lunch.Models.Creating;
 using lunch.Models.Downloading;
 using lunch.Models.Events;
 using lunch.Models.Games;
+using lunch.Models.Internet;
 using lunch.Models.Packs;
 using lunch.Models.Sources;
 using lunch.Persistence;
@@ -74,14 +76,14 @@ namespace lunch.Tests.ViewModels
             using var settings = new Settings(Path.Combine(root, "settings.json"), log);
             var downloads = new Downloads([], log, root);
             var packs = new InstalledPacks(root, log, downloads, new GameFiles(root, downloads, log, []));
+            var folders = new FolderSource(settings);
+            var blueprints = new BlueprintListViewModel(folders, folders, packs, settings, log);
+            using var network = new Network();
+            var maker = new BlueprintMaker(new Modrinth(network), new OfficialVersions(network, []), settings, log);
             var window = new MainWindowViewModel(
                 new EventLogViewModel(log, action => action()),
-                new BlueprintListViewModel(
-                    new FolderSource(settings),
-                    new FolderSource(settings),
-                    packs,
-                    settings,
-                    log),
+                blueprints,
+                new NewBlueprintViewModel(maker, new NearbyFolders(root, root, settings), blueprints),
                 settings);
             await window.LoadAsync();
             use(window);

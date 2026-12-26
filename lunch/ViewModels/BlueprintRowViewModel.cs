@@ -13,21 +13,30 @@ namespace lunch.ViewModels
         /// <summary>Null if it isn't installed.</summary>
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(Name), nameof(Problem), nameof(IsInstalled), nameof(CanInstall))]
-        [NotifyPropertyChangedFor(nameof(CanUpdate), nameof(CanPlay), nameof(InstallingText))]
+        [NotifyPropertyChangedFor(nameof(CanUpdate), nameof(CanPlay), nameof(InstallingText), nameof(UpdateNote))]
         private Pack? pack;
 
-        /// <summary>Also true while it is being updated.</summary>
+        /// <summary>Also true while it is being updated or repaired.</summary>
         [ObservableProperty]
-        [NotifyPropertyChangedFor(nameof(CanInstall), nameof(CanUpdate), nameof(CanPlay))]
+        [NotifyPropertyChangedFor(nameof(CanInstall), nameof(CanUpdate), nameof(CanPlay), nameof(CanRepair))]
         private bool isInstalling;
 
         [ObservableProperty]
-        [NotifyPropertyChangedFor(nameof(CanUpdate), nameof(CanPlay))]
+        [NotifyPropertyChangedFor(nameof(CanUpdate), nameof(CanPlay), nameof(CanRepair))]
         private bool isPlaying;
+
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(InstallingText))]
+        private bool isRepairing;
+
+        /// <summary>Why it wasn't started the last time, or null.</summary>
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(CanPlay), nameof(CanRepair), nameof(PlayText), nameof(DamageNote))]
+        private PackDamage? damage;
 
         /// <summary>Whether the blueprint changed since the pack was installed or updated.</summary>
         [ObservableProperty]
-        [NotifyPropertyChangedFor(nameof(CanUpdate))]
+        [NotifyPropertyChangedFor(nameof(CanUpdate), nameof(UpdateNote))]
         private bool hasUpdate;
 
         /// <summary>Null if nothing is being downloaded.</summary>
@@ -50,6 +59,24 @@ namespace lunch.ViewModels
         /// <summary>False for a pack that is there, but can't be played.</summary>
         public bool IsInstalled => Pack is { Problem: null };
 
+        /// <summary>What to know before pressing Update, or null if there is nothing special.</summary>
+        public string? UpdateNote =>
+            HasUpdate
+            && Usable is { } usable
+            && Pack is { Problem: null, Record: var record }
+            && InstalledPacks.DescribeVersionChange(record, usable.Blueprint) is { } change
+                ? $"The update goes {change}. Your worlds are copied to a safe place first."
+                : null;
+
+        public string? DamageNote => Damage switch
+        {
+            null => null,
+            { CanPlayAnyway: true } => "Some mods or packs are missing or damaged. Repair brings back the same ones.",
+            _ => "Some files of the game are missing or damaged. Repair brings back the same versions.",
+        };
+
+        public string PlayText => Damage is null ? "Play" : "Play anyway";
+
         public string InstallingText => Progress switch
         {
             { IsMinecraft: true } p => $"Getting Minecraft, {p.Finished} of {p.Total} files ready",
@@ -62,8 +89,15 @@ namespace lunch.ViewModels
         public bool CanUpdate => Usable is not null && IsInstalled && HasUpdate && !IsInstalling && !IsPlaying;
 
         /// <summary>Also with an update waiting, because those are never forced.</summary>
-        public bool CanPlay => IsInstalled && !IsInstalling && !IsPlaying;
+        public bool CanPlay => IsInstalled && !IsInstalling && !IsPlaying && Damage is null or { CanPlayAnyway: true };
 
-        private string Doing => IsInstalled ? "Updating" : "Installing";
+        public bool CanRepair => Damage is not null && !IsInstalling && !IsPlaying;
+
+        private string Doing => this switch
+        {
+            { IsRepairing: true } => "Repairing",
+            { IsInstalled: true } => "Updating",
+            _ => "Installing",
+        };
     }
 }

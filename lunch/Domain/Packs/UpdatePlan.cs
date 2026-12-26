@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Security.Cryptography;
 
@@ -151,6 +152,87 @@ namespace lunch.Models.Packs
             return known.Count != now.Count
                 || now.Any(f => known.GetValueOrDefault(f.Key)?.Sha1 != f.Value.Sha1);
         }
+
+        /// <summary>
+        /// The mods and packs that lunch installed and that are missing or damaged, as the changes that bring them
+        /// back. One that was replaced by something else that works is the player's choice, and so are settings.
+        /// </summary>
+        /// <exception cref="IOException">A file of the pack can't be read.</exception>
+        public static IReadOnlyList<FileChange> FindDamage(string gameFolder, IReadOnlyList<PackFile> files)
+        {
+            var damage = new List<FileChange>();
+
+            foreach (var file in files.Where(f => !f.IsPlayers && KindOf(f.Path) == Kind.Mod))
+            {
+                var target = Path.Combine(gameFolder, file.Path);
+
+                if (File.Exists(target))
+                {
+                    var current = Hash(target);
+
+                    if (current != file.Sha1 && IsBrokenArchive(target))
+                        damage.Add(new FileChange(file.Path, current, file.Sha1));
+                }
+                else if (!Directory.Exists(target)
+                    && !Folders(file.Path).Any(f => File.Exists(Path.Combine(gameFolder, f))))
+                {
+                    damage.Add(new FileChange(file.Path, null, file.Sha1));
+                }
+            }
+
+            return damage;
+        }
+
+        /// <summary>Whether it should be an archive, as all mods are, but can't be unpacked.</summary>
+        private static bool IsBrokenArchive(string path)
+        {
+            if (Path.GetExtension(path).ToLowerInvariant() is not (".jar" or ".zip"))
+                return false;
+
+            try
+            {
+                using var archive = ZipFile.OpenRead(path);
+
+                foreach (var entry in archive.Entries)
+                {
+                    using var content = entry.Open();
+
+                    if (Crc32(content) != entry.Crc32)
+                        return true;
+                }
+
+                return false;
+            }
+            catch (InvalidDataException)
+            {
+                return true;
+            }
+        }
+
+        /// <summary>The checksum in archives. .NET doesn't compare it by itself.</summary>
+        private static uint Crc32(Stream content)
+        {
+            var buffer = new byte[81920];
+            var crc = uint.MaxValue;
+
+            while (content.Read(buffer) is > 0 and var count)
+            {
+                foreach (var value in buffer.AsSpan(0, count))
+                    crc = (crc >> 8) ^ Crc32Table[(byte)(crc ^ value)];
+            }
+
+            return ~crc;
+        }
+
+        private static readonly uint[] Crc32Table = [.. Enumerable.Range(0, 256).Select(i =>
+        {
+            var value = (uint)i;
+
+            for (var bit = 0; bit < 8; bit++)
+                value = (value & 1) == 0 ? value >> 1 : (value >> 1) ^ 0xEDB88320;
+
+            return value;
+        })];
 
         public static string Hash(string path)
         {

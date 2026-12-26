@@ -363,6 +363,90 @@ namespace lunch.Tests.ViewModels
             Assert.True(window.Blueprints[0].IsInstalled);
         }
 
+        [Fact]
+        public async Task Damaged_pack_offers_repair_until_it_is_whole()
+        {
+            source.Answer = () => Task.FromResult(List(Usable("a"), Usable("b")));
+            await window.ChooseAsync("/packs");
+            await window.InstallCommand.ExecuteAsync(window.Blueprints[0]);
+            window.Username = "Notch";
+            var jar = Path.Combine(root, "packs", "a", "versions", "1.20.1", "1.20.1.jar");
+            File.Delete(jar);
+            Assert.False(window.Blueprints[0].CanRepair);
+
+            await window.PlayCommand.ExecuteAsync(window.Blueprints[0]);
+
+            // Rows that are made again show it too.
+            await window.ListAsync();
+            var row = window.Blueprints[0];
+            Assert.Equal((true, false), (row.CanRepair, row.CanPlay));
+            Assert.Contains("missing or damaged", row.DamageNote);
+            Assert.False(window.Blueprints[1].CanRepair);
+
+            var online = places.Files["client.jar"];
+            places.Files.Remove("client.jar");
+            await window.RepairCommand.ExecuteAsync(row);
+            Assert.True(row.CanRepair);
+
+            places.Files["client.jar"] = online;
+            var goOn = new TaskCompletionSource();
+            places.Before = () => goOn.Task;
+            var repairing = window.RepairCommand.ExecuteAsync(row);
+            Assert.Contains("Repairing", row.InstallingText);
+            Assert.False(window.InstallCommand.CanExecute(window.Blueprints[1]));
+            goOn.SetResult();
+            await repairing;
+
+            Assert.True(File.Exists(jar));
+            Assert.Equal((false, true, "Play"), (row.CanRepair, row.CanPlay, row.PlayText));
+            Assert.Null(row.DamageNote);
+            Assert.True(window.InstallCommand.CanExecute(window.Blueprints[1]));
+        }
+
+        [Fact]
+        public async Task Pack_without_one_of_its_mods_can_be_played_anyway()
+        {
+            var mod = Path.Combine(root, "source", "a", "files", "mods", "a.jar");
+            Directory.CreateDirectory(Path.GetDirectoryName(mod)!);
+            File.WriteAllText(mod, "abc");
+            source.Answer = () => Task.FromResult(List(Usable("a")));
+            await window.ChooseAsync("/packs");
+            var row = window.Blueprints[0];
+            await window.InstallCommand.ExecuteAsync(row);
+            window.Username = "Notch";
+            File.Delete(Path.Combine(root, "packs", "a", "game", "mods", "a.jar"));
+
+            await window.PlayCommand.ExecuteAsync(row);
+            Assert.Equal((true, true, "Play anyway"), (row.CanRepair, row.CanPlay, row.PlayText));
+            Assert.False(started.Task.IsCompleted);
+
+            gameClosed.SetResult(0);
+            await window.PlayCommand.ExecuteAsync(row);
+            Assert.True(started.Task.IsCompleted);
+        }
+
+        [Fact]
+        public async Task Update_to_another_minecraft_is_named_before_it_starts()
+        {
+            source.Answer = () => Task.FromResult(List(Usable("a")));
+            await window.ChooseAsync("/packs");
+            await window.InstallCommand.ExecuteAsync(window.Blueprints[0]);
+            Assert.Null(window.Blueprints[0].UpdateNote);
+
+            var newer = Usable("a");
+            newer = newer with
+            {
+                Blueprint = newer.Blueprint with { Minecraft = newer.Blueprint.Minecraft with { Version = "1.20.2" } },
+            };
+            source.Answer = () => Task.FromResult(List(newer));
+            await window.ListAsync();
+
+            Assert.True(window.Blueprints[0].CanUpdate);
+            Assert.Contains(
+                "from Minecraft 1.20.1 without a loader to Minecraft 1.20.2 without a loader",
+                window.Blueprints[0].UpdateNote);
+        }
+
         private UsableBlueprint Usable(string id) => new(
             Path.Combine(root, "source", id),
             new Blueprint(

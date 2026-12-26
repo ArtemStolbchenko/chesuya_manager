@@ -103,14 +103,23 @@ namespace lunch.Models.Downloading
         /// </summary>
         public void Keep(string path, string sha1)
         {
-            try
+            // Virus scanners on Windows keep new files busy for a moment.
+            for (var attempt = 1; File.Exists(path); attempt++)
             {
-                Directory.CreateDirectory(keptFolder);
-                File.Move(path, KeptPath(sha1), overwrite: true);
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                // It only saves time, so the next try downloads it again.
+                try
+                {
+                    Directory.CreateDirectory(keptFolder);
+                    File.Move(path, KeptPath(sha1), overwrite: true);
+                    return;
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    // It only saves time, so the next try can also download it again.
+                    if (attempt == 10)
+                        return;
+
+                    Thread.Sleep(100);
+                }
             }
         }
 
@@ -238,6 +247,13 @@ namespace lunch.Models.Downloading
                 }
 
                 failures.Add($"- {place.Description}: {failure}");
+            }
+
+            if (file.From.Count == 0)
+            {
+                throw new DownloadFailedException(string.Join('\n', failures.Prepend(
+                    $"{name} came with the blueprint and can't be downloaded, and there is no good copy of it on this "
+                        + "PC. If the blueprint has changed, update the pack instead.")));
             }
 
             throw new DownloadFailedException(

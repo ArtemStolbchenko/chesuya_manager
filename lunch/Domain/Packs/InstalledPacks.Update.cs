@@ -67,10 +67,16 @@ namespace lunch.Models.Packs
             }
         }
 
-        private async Task<Pack?> TryUpdateAsync(UsableBlueprint listed, IProgress<InstallProgress>? progress)
+        private Task<Pack?> TryUpdateAsync(UsableBlueprint listed, IProgress<InstallProgress>? progress) =>
+            TryChangeAsync(
+                listed.Id, listed.Blueprint.Name, "updated", pack => UpdateOrThrowAsync(listed, pack, progress));
+
+        /// <summary>Changes a pack completely or not at all, while nothing else can use it.</summary>
+        /// <param name="done">What to call it in messages, such as "updated".</param>
+        /// <returns>The pack as it is now, or null if it can't be used at the moment.</returns>
+        private async Task<Pack?> TryChangeAsync(string id, string name, string done, Func<Pack, Task<Pack>> change)
         {
-            var name = listed.Blueprint.Name;
-            var folder = Path.Combine(packsFolder, listed.Id);
+            var folder = Path.Combine(packsFolder, id);
             FileStream inUse;
 
             try
@@ -80,9 +86,9 @@ namespace lunch.Models.Packs
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 eventLog.Problem(
-                    $"{name} wasn't updated, because its folder can't be used. Check that it isn't being played or "
-                        + $"updated in another lunch window, and try again. Reason: {e.Message}",
-                    pack: listed.Id);
+                    $"{name} wasn't {done}, because its folder can't be used. Check that it isn't being played or "
+                        + $"changed in another lunch window, and try again. Reason: {e.Message}",
+                    pack: id);
                 return Read(folder);
             }
 
@@ -96,7 +102,7 @@ namespace lunch.Models.Packs
 
                 try
                 {
-                    return await UpdateOrThrowAsync(listed, pack, progress);
+                    return await change(pack);
                 }
                 catch (InstallFailedException e)
                 {
@@ -110,9 +116,9 @@ namespace lunch.Models.Packs
                 var isBack = FinishUpdate(folder, afterCrash: false);
                 eventLog.Problem(
                     isBack
-                        ? $"{name} wasn't updated, and is still as it was. {reason}"
-                        : $"{name} wasn't updated. {reason}",
-                    pack: listed.Id,
+                        ? $"{name} wasn't {done}, and is still as it was. {reason}"
+                        : $"{name} wasn't {done}. {reason}",
+                    pack: id,
                     file: file);
 
                 return isBack ? pack : null;
@@ -123,10 +129,17 @@ namespace lunch.Models.Packs
             UsableBlueprint listed, Pack pack, IProgress<InstallProgress>? progress)
         {
             var blueprint = listed.Blueprint;
-            RejectNewVersions(pack.Record, blueprint);
+            var versionChange = DescribeVersionChange(pack.Record, blueprint);
+
+            if (versionChange is not null)
+                RejectUnknownGame(blueprint);
 
             if (IsGameRunning(pack))
                 throw new InstallFailedException(StillRunning);
+
+            // Before anything else, because opening a world in another version changes it for good.
+            var backup = versionChange is null ? null : BackUpWorlds(pack);
+            var isSwapping = false;
 
             Directory.CreateDirectory(unfinishedFolder);
             var unfinished = Path.Combine(unfinishedFolder, Guid.NewGuid().ToString("N"));
@@ -145,24 +158,51 @@ namespace lunch.Models.Packs
                 wanted.AddRange(FilesOf(blueprint.Downloads));
                 Save(FilesOf(blueprint.Downloads).ToList(), Path.Combine(unfinished, WantedFileName));
 
+                var java = JavaOf(pack.Record);
+
+                if (versionChange is not null)
+                {
+                    java = await PrepareGameAsync(
+                        blueprint.Minecraft,
+                        blueprint.Loader,
+                        // Another Minecraft can need another Java, but nothing else is a reason to change it.
+                        pack.Record.Minecraft == MinecraftOf(blueprint) ? java : null,
+                        Path.Combine(unfinished, Pack.VersionsFolderName),
+                        pack.Id,
+                        progress);
+                }
+
                 var plan = await PlanAndDownloadAsync(pack, blueprint, wanted, newFiles, progress);
                 RejectLinkedFolders(pack.GameFolder, plan.Changes);
 
                 var record = pack.Record with
                 {
                     Name = blueprint.Name,
+                    Minecraft = MinecraftOf(blueprint),
+                    Loader = LoaderOf(blueprint),
+                    HasLoader = blueprint.Loader is not null,
                     MemoryMb = blueprint.MemoryMb,
                     Files = plan.Files,
+                    Java = java?.Sha1,
+                    Places = PlacesOf(blueprint, java),
                 };
-                var list = new FileSwapList(plan.Changes, NewFolders(pack.GameFolder, plan.Changes));
+                var list = new FileSwapList(
+                    plan.Changes, NewFolders(pack.GameFolder, plan.Changes), versionChange is not null);
                 Save(record, Path.Combine(unfinished, Pack.RecordFileName));
                 Save(list, Path.Combine(unfinished, FileSwap.ListFileName));
 
                 var swap = new FileSwap(pack.Folder, moveFile);
+                isSwapping = true;
                 swap.Do(unfinished, list);
                 DeleteUpdateFolder(swap);
-                Report(blueprint.Name, pack.Id, plan);
+                Report(blueprint.Name, pack.Id, plan, versionChange, backup);
                 return pack with { Record = record };
+            }
+            catch when (!isSwapping && backup is not null)
+            {
+                // Nothing in the pack was changed yet, and every new try makes a new copy.
+                TryDelete(backup);
+                throw;
             }
             finally
             {
@@ -198,20 +238,18 @@ namespace lunch.Models.Packs
             }
         }
 
-        private static void RejectNewVersions(PackRecord record, Blueprint blueprint)
+        /// <summary>
+        /// What an update does to the pack's Minecraft and loader, such as "from Minecraft 1.20.1 without a
+        /// loader to ...". Null if they stay the same.
+        /// </summary>
+        public static string? DescribeVersionChange(PackRecord record, Blueprint blueprint)
         {
             if (record.Minecraft == MinecraftOf(blueprint) && record.Loader == LoaderOf(blueprint))
-                return;
+                return null;
 
             var before = Describe(record.Minecraft, record.Loader);
             var after = Describe(MinecraftOf(blueprint), LoaderOf(blueprint));
-
-            throw new InstallFailedException(
-                (before == after
-                    ? $"The update needs a different file for {after}"
-                    : $"The update changes the pack from {before} to {after}")
-                    + ", and this version of lunch can't do that to an installed pack yet. You can keep playing "
-                    + "the pack as it is.");
+            return before == after ? $"from one edition of {before} to another" : $"from {before} to {after}";
 
             static string Describe(PackVersion minecraft, PackLoader? loader) =>
                 $"Minecraft {minecraft.Version} "
@@ -302,8 +340,8 @@ namespace lunch.Models.Packs
                 if (afterCrash)
                 {
                     eventLog.Warning(
-                        "The last update of this pack was cut off, so lunch put everything back as it was. You "
-                            + "can update it again.",
+                        "The last update or repair of this pack was cut off, so lunch put everything back as it "
+                            + "was. You can try it again.",
                         pack: Path.GetFileName(folder));
                 }
 
@@ -316,7 +354,7 @@ namespace lunch.Models.Packs
 
         private void ReportStuck(string folder, string? file, string reason) =>
             eventLog.Problem(
-                "An update of this pack stopped halfway, and lunch can't put its old files back yet. They are "
+                "An update or repair of this pack stopped halfway, and lunch can't put its old files back yet. They are "
                     + "safe in the folder \"update\" in the pack's folder, so don't delete that. Solve the "
                     + $"reason below and press Look again. Reason: {reason}",
                 pack: Path.GetFileName(folder),
@@ -341,7 +379,9 @@ namespace lunch.Models.Packs
                 WarnAboutLeftovers(swap.Folder, failure);
         }
 
-        private void Report(string name, string id, UpdatePlan plan)
+        /// <param name="versionChange">See <see cref="DescribeVersionChange"/>.</param>
+        /// <param name="backup">The folder with the copies of the worlds, if any were made.</param>
+        private void Report(string name, string id, UpdatePlan plan, string? versionChange, string? backup)
         {
             foreach (var (path, message) in plan.Warnings)
                 eventLog.Warning(message, pack: id, file: path);
@@ -356,13 +396,35 @@ namespace lunch.Models.Packs
                 var count => $" {count} settings files that were changed on this PC were kept.",
             };
 
+            var versions = versionChange is null ? "" : $" It went {versionChange}.";
+            var worlds = backup is null
+                ? ""
+                : " Copies of the worlds from before are in its folder \"backups\". lunch never deletes those, so "
+                    + "do that yourself once you don't need them anymore.";
+
             eventLog.Info(
-                $"{name} was updated. Files added: {added}, replaced: {replaced}, removed: {removed}.{kept}",
-                pack: id);
+                $"{name} was updated.{versions} Files added: {added}, replaced: {replaced}, removed: {removed}.{kept}"
+                    + worlds,
+                pack: id,
+                file: backup);
         }
 
         private static IEnumerable<PackFile> FilesOf(IEnumerable<Download> downloads) =>
             downloads.Select(d => new PackFile(d.Path, d.File.Sha1));
+
+        /// <summary>For <see cref="PackRecord.Places"/>.</summary>
+        private static Dictionary<string, IReadOnlyList<Place>> PlacesOf(Blueprint blueprint, LockedFile? java) =>
+            FilesIn(blueprint)
+                .Concat(java is null ? [] : [java])
+                .GroupBy(f => f.Sha1)
+                .ToDictionary(same => same.Key, IReadOnlyList<Place> (same) => [.. same.SelectMany(f => f.From).Distinct()]);
+
+        private static IEnumerable<LockedFile> FilesIn(Blueprint blueprint) =>
+        [
+            blueprint.Minecraft.File,
+            .. blueprint.Loader is { } loader ? new[] { loader.File } : [],
+            .. blueprint.Downloads.Select(d => d.File),
+        ];
 
         private static PackVersion MinecraftOf(Blueprint blueprint) =>
             new(blueprint.Minecraft.Version, blueprint.Minecraft.File.Sha1);
