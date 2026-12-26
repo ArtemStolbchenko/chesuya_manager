@@ -46,21 +46,22 @@ blueprints/
   "minecraft": {
     "version": "1.20.1",
     "sha1": "<hash of the game jar>",
-    "urls": ["<its official address>"]
+    "from": [{ "url": "<its official address>" }]
   },
   "loader": {
     "type": "neoforge",
     "version": "<exact version>",
     "sha1": "<hash of its installer or profile>",
-    "urls": ["<its official address>"]
+    "from": [{ "url": "<its official address>" }]
   },
   "downloads": [
     {
       "path": "mods/my-mod-1.2.jar",
       "sha1": "<its hash>",
-      "urls": [
-        "https://drive.google.com/file/d/<id>/view",
-        "https://github.com/<owner>/<repo>/releases/download/1.2/my-mod-1.2.jar"
+      "from": [
+        { "type": "google-drive", "id": "<file id>" },
+        { "type": "curseforge", "project": 1234, "file": 5678 },
+        { "url": "https://example.com/my-mod-1.2.jar" }
       ]
     }
   ],
@@ -104,22 +105,35 @@ sometimes. The rule is that when it does, only this part breaks.
 ### `Downloads`: one file, from wherever it can be found
 
 Minecraft, loaders, Java, mods, shader packs and texture packs all come through
-this one module. It is given a hash and a list of addresses, and tries these until
-one of them delivers a file with that hash:
+this one module. It is given a file's hash and the places to get it from, and
+tries these until one of them delivers a file with that hash:
 
 1. **This PC**: other packs, lunch's shared folder, XMCL and `.minecraft`.
-2. **The addresses in the blueprint**, in the order they are written.
+2. **The places listed under `from`**, in the order they are written.
 3. **Lookup by hash**: services that can find a file by its hash alone, such as
-   Modrinth. This can save a file even when all its addresses are dead.
+   Modrinth. This can save a file even when every listed place is gone.
 
-Each kind of source is one small class that says which addresses it understands.
-A plain web address covers most of them. Google Drive needs its own, because it
-answers with a warning page instead of the file when the file is large. Adding a
-source changes nothing else, in lunch or in existing blueprints.
+Each kind of place has its own **handler**. `type` picks the handler, and the other
+fields are whatever that handler needs:
 
-- Every source must have the exact same file. If someone puts a new version behind
-  an old link, lunch refuses it until the blueprint is updated.
-- A source must work without the player logging in anywhere.
+| `type` | Other fields | What the handler does |
+|---|---|---|
+| none | `url` | The default: downloads the address as it is |
+| `google-drive` | `id` | Gets past the warning page shown for large files |
+| `curseforge` | `project`, `file` | Asks CurseForge for the file, using a key |
+
+- **A handler only fetches.** Checking the hash, time limits, retries and moving on
+  to the next place are the module's job. A broken handler can fail, but it can't
+  put a wrong file into a pack.
+- **A handler checks its own fields** when the blueprint is read, so a mistake
+  shows up before anything is downloaded.
+- **An unknown `type` is skipped**, and the next place is tried. If nothing else is
+  left, the message asks for a newer lunch. This way a new handler doesn't break
+  older versions of lunch or need a new `formatVersion`.
+- **Every place must have the exact same file.** If someone replaces the file with a
+  new version, lunch refuses it until the blueprint is updated.
+- **No secrets in blueprints**, because anyone can read them. A place must also work
+  without the player logging in.
 
 ### `GameFiles`: a working Minecraft
 
@@ -141,37 +155,37 @@ knows that.
 - **Installed packs are safe.** Play doesn't use the network for game files, so
   no outage can break a pack that already works.
 - **No endless waiting.** Downloads have time limits, retry a few times, continue
-  where they stopped, and then move on to the next source.
+  where they stopped, and then move on to the next place.
 - **No half packs.** If one mod can't be found anywhere, the install or update
   stops and the pack stays as it was. A pack with a missing mod may not start, or
   may not be able to join the server.
-- **Clear errors.** The message names the file, the sources tried and what each
+- **Clear errors.** The message names the file, the places tried and what each
   one answered. A log file has the details.
 - **Trying again is always safe.** Files that already passed are kept.
 
 ### How we know it holds
 
-Tests run on every pull request, without the internet, using fake sources that
+Tests run on every pull request, without the internet, using fake handlers that
 fail on purpose: server down, very slow, connection cut halfway, wrong file,
 disk full, lunch closed halfway. After each one, the pack must be unchanged and
 the error readable.
 
 A separate weekly job uses the real servers. It installs what our blueprints need,
-tries every address and not just the first that works, and reports a dead link or
-changed format before a friend runs into it. It never blocks a pull request.
+tries every place and not just the first that works, and reports a dead link,
+unknown `type` or changed format before a friend runs into it. It never blocks a pull request.
 
 ### First version
 
 Only what Chesuya needs:
 
-- **Sources**: this PC and plain web addresses. That includes Modrinth and GitHub
-  downloads.
+- **Places**: this PC, and the default handler for plain web addresses. That covers
+  direct links to files on Modrinth and GitHub.
 - **Loader**: NeoForge for Minecraft 1.20.1.
 - **Java**: from Mojang.
 
 ### Later, as new parts
 
-- **Sources**: Google Drive, lookup by hash on Modrinth, and Eclipse Temurin for
+- **Handlers**: Google Drive, lookup by hash on Modrinth, and Eclipse Temurin for
   Java. CurseForge is harder: it requires a key, and authors can opt out.
 - **Loaders**: any Minecraft release and loader version should be possible.
 
@@ -201,6 +215,9 @@ lunch never writes to `.minecraft` or to XMCL's folders.
 Start a new pack: choose a name, a Minecraft version and optionally a loader.
 lunch downloads them once, locks the versions and hashes, and gives you an empty
 pack to add mods to.
+
+To add a file from the web, paste its normal link. lunch works out the `type` and
+fields, downloads the file once and saves its hash.
 
 Changing the Minecraft or loader version later is a separate, manual action by
 the pack's author. lunch never does or suggests it by itself.
@@ -265,9 +282,9 @@ One or more small pull requests each, in this order. Steps 1 to 10 make the firs
 usable version.
 
 1. Test project, plus reading and checking `blueprint.json`
-2. Read `urls` and `downloads` from `blueprint.json`
+2. Read `from` and `downloads` in `blueprint.json`
 3. Download and refresh a blueprint repo
-4. `Downloads`: the module, its two first sources and the failure tests
+4. `Downloads`: the module, this PC, the default handler and the failure tests
 5. Install and update a pack's files, following the table above
 6. Fix saving, and use it for the username and selected pack
 7. `GameFiles`: complete vanilla Minecraft with Java, plus the weekly job
@@ -277,11 +294,11 @@ usable version.
 
 After that:
 
-11. Google Drive, and lookup by hash on Modrinth
+11. Handlers for Google Drive and for lookup by hash on Modrinth
 12. Create a new pack
 13. Import from XMCL
 14. Import from `.minecraft`
-15. More loaders and sources, when someone needs them
+15. More loaders and handlers, when someone needs them
 
 The CmlLib.Core library (MIT) may be used inside `GameFiles` and for starting the
 game, but never outside those two places, so it can be replaced. Step 9 needs a
