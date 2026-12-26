@@ -1,0 +1,31 @@
+name: Weekly check
+
+# Installs every blueprint from the real servers, to hear about dead links before friends do.
+# Not started by pull requests, so it can never block one.
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  blueprints:
+    # The game's files are for Windows, and installing a loader runs some of them.
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 9.0.x
+      - run: dotnet build lunch.sln
+      # Without the last setting, renaming the test would make this pass without checking anything.
+      - run: >-
+          dotnet test lunch.sln --no-build
+          --filter FullyQualifiedName~WeeklyCheckTests
+          -- RunConfiguration.TreatNoTestsAsError=true
+        shell: bash
+        env:
+          LUNCH_REAL_SERVERS: 1
