@@ -261,7 +261,7 @@ importing, exporting to a folder, and installing from a full copy.
   settings.json       the username and other choices
   nearby.json         the hashes of files found on this PC
   sources\            local copies of blueprint repos
-  shared\             libraries, assets, Java
+  shared\             libraries, assets, Java, and Mojang's lists of names
   downloads\          unfinished downloads, and finished ones that a failed install left
   unfinished\         installs in progress, cleaned up at the next start
   packs\<id>\

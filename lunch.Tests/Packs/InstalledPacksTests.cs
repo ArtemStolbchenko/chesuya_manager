@@ -31,6 +31,7 @@ namespace lunch.Tests.Packs
         private readonly Downloads downloads;
         private readonly FakeMinecraft minecraft;
         private readonly LockedVersion version;
+        private readonly LoaderVersion loader;
         private readonly GameFiles gameFiles;
 
         public InstalledPacksTests()
@@ -42,6 +43,7 @@ namespace lunch.Tests.Packs
             downloads = new Downloads([places], log, Path.Combine(root, "kept"), FakePlaces.Quick);
             minecraft = new FakeMinecraft(places);
             version = minecraft.Publish();
+            loader = minecraft.Loader.Publish();
             gameFiles = minecraft.Files(lunchFolder, downloads, log);
 
             Bundle("mods/a.jar", "abc");
@@ -72,6 +74,11 @@ namespace lunch.Tests.Packs
                     "versions/1.20.1/1.20.1.jar",
                     "versions/1.20.1/1.20.1.json",
                     "versions/java.json",
+                    "versions/libraries/net/minecraft/client/1.20.1-42/client-1.20.1-42-srg.jar",
+                    "versions/libraries/net/neoforged/forge/1.20.1-1.2.3/forge-1.20.1-1.2.3-client.jar",
+                    "versions/libraries/net/neoforged/forge/1.20.1-1.2.3/forge-1.20.1-1.2.3-universal.jar",
+                    "versions/libraries/org/loader/boot/2/boot-2.jar",
+                    "versions/loader/installer.jar",
                 ],
                 FilesIn(pack.Folder));
             Assert.Equal("abc", File.ReadAllText(Path.Combine(pack.GameFolder, "mods", "a.jar")));
@@ -166,7 +173,7 @@ namespace lunch.Tests.Packs
             Assert.Equal(
                 [new("mods/c.jar", Abc), new("shaderpacks/deep/d.zip", Empty)],
                 pack.Record.Files.TakeLast(2));
-            Assert.Equal((new(0, 2), new(8, 8, true)), (progress.All.First(), progress.All.Last()));
+            Assert.Equal((new(0, 2), new(15, 15, true)), (progress.All.First(), progress.All.Last()));
             Assert.Contains(new InstallProgress(2, 2), progress.All);
             Assert.Equal(EventLevel.Info, Assert.Single(reported).Level);
             AssertNothingUnfinished();
@@ -239,6 +246,43 @@ namespace lunch.Tests.Packs
         }
 
         [Fact]
+        public async Task Pack_from_before_lunch_installed_loaders_is_kept_and_explained()
+        {
+            var packs = new InstalledPacks(lunchFolder, log, downloads, gameFiles);
+            var installed = await packs.InstallAsync(Blueprint());
+            var path = Path.Combine(installed!.Folder, "pack.json");
+            var record = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+            Assert.True(record.Remove("hasLoader"));
+            File.WriteAllText(path, record.ToJsonString());
+
+            var old = Assert.Single(await packs.ListAsync());
+
+            Assert.Contains("without its loader, neoforge", old.Problem);
+            Assert.Contains("install it again", old.Problem);
+
+            await packs.PlayAsync(old, "Notch");
+            Assert.DoesNotContain(reported, e => e.Message.Contains("was started"));
+        }
+
+        [Fact]
+        public async Task Unknown_loader_is_refused_before_anything_is_downloaded()
+        {
+            places.Files["c"] = "abc";
+            var blueprint = WithDownloads(new Download("mods/c.jar", From("c", Abc)));
+            blueprint = blueprint with
+            {
+                Blueprint = blueprint.Blueprint with { Loader = loader with { Type = "fabric" } },
+            };
+
+            await AssertFailsAsync(
+                new InstalledPacks(lunchFolder, log, downloads, gameFiles),
+                blueprint,
+                "doesn't know, called \"fabric\". Get a newer lunch");
+
+            Assert.Empty(places.Asked);
+        }
+
+        [Fact]
         public async Task Trying_again_only_fetches_what_was_missing()
         {
             places.Files["c"] = "abc";
@@ -254,7 +298,7 @@ namespace lunch.Tests.Packs
             var packs = new InstalledPacks(lunchFolder, log, downloads, gameFiles);
             Assert.Null(await packs.InstallAsync(blueprint));
 
-            places.Answers.Clear();
+            places.Answers.Remove("d");
             places.Files["d"] = "";
             places.Asked.Clear();
             var pack = await packs.InstallAsync(blueprint);
@@ -480,7 +524,7 @@ namespace lunch.Tests.Packs
                 "Chesuya",
                 "Main pack",
                 version,
-                new LoaderVersion("neoforge", "1.2.3", new LockedFile("loader-hash", [])),
+                loader,
                 [],
                 6144));
 

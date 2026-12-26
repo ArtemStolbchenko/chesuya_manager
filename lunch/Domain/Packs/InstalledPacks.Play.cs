@@ -98,23 +98,16 @@ namespace lunch.Models.Packs
         {
             var record = pack.Record;
 
-            // Without its loader, the game would start without mods and could damage the worlds.
-            if (record.Loader is { } loader)
-            {
-                eventLog.Problem(
-                    $"{record.Name} wasn't started, because it needs {loader.Type}, and this version of lunch can't "
-                        + "start that yet. Get a newer lunch and try again.",
-                    pack: pack.Id);
-                return null;
-            }
-
             try
             {
                 if (!Directory.Exists(pack.GameFolder))
                     throw new GameFilesException($"Its game folder is missing: \"{pack.GameFolder}\".");
 
                 var game = await gameFiles.FindAsync(
-                    record.Minecraft.Version, record.Minecraft.Sha1, pack.VersionsFolder);
+                    record.Minecraft.Version,
+                    record.Minecraft.Sha1,
+                    pack.VersionsFolder,
+                    record.Loader is { } loader ? (loader.Type, loader.Version, loader.Sha1) : null);
                 Directory.CreateDirectory(game.NativesFolder);
                 return StartCommand.For(game, pack.GameFolder, record.MemoryMb, username);
             }

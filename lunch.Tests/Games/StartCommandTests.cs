@@ -25,7 +25,8 @@ namespace lunch.Tests.Games
             ],
             @"C:\Users\Ann Lee\assets",
             "def",
-            @"C:\Users\Ann Lee\natives");
+            @"C:\Users\Ann Lee\natives",
+            @"C:\Users\Ann Lee\libraries");
 
         [Fact]
         public void Everything_Minecraft_1_20_1_asks_for_is_filled_in()

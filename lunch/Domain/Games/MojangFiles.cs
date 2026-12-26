@@ -21,6 +21,7 @@ namespace lunch.Models.Games
     /// placeholders such as "${classpath}".
     /// </param>
     /// <param name="GameArguments">Go after the main class.</param>
+    /// <param name="Mappings">Mojang's list of the real names in the game's code, which loaders need.</param>
     internal sealed record VersionFile(
         string Id,
         LockedFile Jar,
@@ -30,7 +31,8 @@ namespace lunch.Models.Games
         string Type,
         string MainClass,
         IReadOnlyList<string> JavaArguments,
-        IReadOnlyList<string> GameArguments);
+        IReadOnlyList<string> GameArguments,
+        LockedFile? Mappings = null);
 
     /// <summary>
     /// Reads the files in which Mojang lists other files. Always chooses what 64-bit Windows
@@ -46,26 +48,28 @@ namespace lunch.Models.Games
         private const string SystemVersion = "^10\\.";
 
         /// <exception cref="GameFilesException">The file is damaged, or of a kind lunch doesn't know.</exception>
-        public static VersionFile ReadVersion(string path) => Read(path, "version file", root =>
+        public static VersionFile ReadVersion(string path) => Read(path, "Mojang's version file", root =>
         {
             var libraries = root.RequiredList("libraries").Where(l => IsForThisSystem(l)).Select(ReadLibrary);
             var arguments = root.RequiredObject("arguments");
+            var downloads = root.RequiredObject("downloads");
 
             return new VersionFile(
                 root.RequiredText("id"),
-                ReadFile(root.RequiredObject("downloads").RequiredObject("client")),
+                ReadFile(downloads.RequiredObject("client")),
                 WithoutDuplicates(libraries),
                 ReadFile(root.RequiredObject("assetIndex")),
                 root.RequiredObject("javaVersion").RequiredText("component"),
                 root.RequiredText("type"),
                 root.RequiredText("mainClass"),
                 ReadArguments(arguments, "jvm"),
-                ReadArguments(arguments, "game"));
+                ReadArguments(arguments, "game"),
+                downloads.OptionalObject("client_mappings") is { } mappings ? ReadFile(mappings) : null);
         });
 
         /// <summary>The sounds, languages and so on. Their paths are made from their hashes.</summary>
         /// <exception cref="GameFilesException">The file is damaged, or of a kind lunch doesn't know.</exception>
-        public static IReadOnlyList<GameFile> ReadAssets(string path) => Read(path, "list of assets", root =>
+        public static IReadOnlyList<GameFile> ReadAssets(string path) => Read(path, "Mojang's list of assets", root =>
             WithoutDuplicates(root.RequiredObject("objects").AllObjects().Select(asset =>
             {
                 var sha1 = asset.Fields.RequiredSha1("hash");
@@ -75,7 +79,7 @@ namespace lunch.Models.Games
             })));
 
         /// <exception cref="GameFilesException">The file is damaged, or of a kind lunch doesn't know.</exception>
-        public static IReadOnlyList<GameFile> ReadJava(string path) => Read(path, "list of Java's files", root =>
+        public static IReadOnlyList<GameFile> ReadJava(string path) => Read(path, "Mojang's list of Java's files", root =>
         {
             var files = new List<GameFile>();
 
@@ -108,7 +112,7 @@ namespace lunch.Models.Games
             return new GameFile(artifact.RequiredPath("path"), ReadFile(artifact));
         }
 
-        private static List<string> ReadArguments(JsonFields arguments, string name) =>
+        public static List<string> ReadArguments(JsonFields arguments, string name) =>
             arguments.RequiredMixedList(name)
                 .SelectMany(argument => argument switch
                 {
@@ -123,7 +127,7 @@ namespace lunch.Models.Games
 
         /// <summary>No rules means yes. Otherwise the last rule that fits decides, and none means no.</summary>
         /// <param name="isArgument">Rules for arguments can say more than those for libraries.</param>
-        private static bool IsForThisSystem(JsonFields item, bool isArgument = false)
+        public static bool IsForThisSystem(JsonFields item, bool isArgument = false)
         {
             if (item.OptionalList("rules") is not { } rules)
                 return true;
@@ -179,9 +183,17 @@ namespace lunch.Models.Games
 
         private static T Read<T>(string path, string what, Func<JsonFields, T> read)
         {
+            using var stream = File.OpenRead(path);
+            return Read(stream, what, read);
+        }
+
+        /// <param name="what">What to call the file in messages.</param>
+        /// <param name="read">Can throw a <see cref="FormatException"/>.</param>
+        /// <exception cref="GameFilesException">The file is damaged, or of a kind lunch doesn't know.</exception>
+        public static T Read<T>(Stream stream, string what, Func<JsonFields, T> read)
+        {
             try
             {
-                using var stream = File.OpenRead(path);
                 using var document = JsonDocument.Parse(stream);
                 return read(new JsonFields(document.RootElement));
             }
@@ -189,7 +201,7 @@ namespace lunch.Models.Games
             {
                 // The hash was right, so downloading it again wouldn't help.
                 throw new GameFilesException(
-                    $"Mojang's {what} can't be used. Ask the blueprint's author to check its Minecraft version, or "
+                    $"{what} can't be used. Ask the blueprint's author to check its versions, or "
                         + $"get a newer lunch. Reason: {e.Message}",
                     e);
             }

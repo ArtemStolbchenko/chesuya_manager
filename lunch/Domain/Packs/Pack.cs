@@ -22,11 +22,18 @@ namespace lunch.Models.Packs
         public string VersionsFolder => Path.Combine(Folder, VersionsFolderName);
 
         /// <summary>Why the player can't play it, or null if they can.</summary>
-        public string? Problem => Record.HasMinecraft
+        public string? Problem => Missing is not { } missing
             ? null
-            : "This pack can't be played, because an older lunch installed it without Minecraft. Move its folder "
+            : $"This pack can't be played, because an older lunch installed it without {missing}. Move its folder "
                 + $"\"{Folder}\" somewhere else, press Look again, and install it again. Its worlds stay in the "
                 + "folder you moved, under \"game\\saves\".";
+
+        private string? Missing => Record switch
+        {
+            { HasMinecraft: false } => "Minecraft",
+            { Loader: { } loader, HasLoader: false } => $"its loader, {loader.Type}",
+            _ => null,
+        };
     }
 
     /// <summary>
@@ -39,13 +46,17 @@ namespace lunch.Models.Packs
     /// Every file the blueprint has, as of the install or last update. All others are the player's.
     /// </param>
     /// <param name="HasMinecraft">False for packs from before lunch installed the game itself.</param>
+    /// <param name="HasLoader">
+    /// False for packs without a loader, and for packs from before lunch installed loaders.
+    /// </param>
     internal sealed record PackRecord(
         string Name,
         PackVersion Minecraft,
         PackLoader? Loader,
         int? MemoryMb,
         IReadOnlyList<PackFile> Files,
-        bool HasMinecraft = false);
+        bool HasMinecraft = false,
+        bool HasLoader = false);
 
     /// <param name="Sha1">The hash of the one file this version is installed from.</param>
     internal sealed record PackVersion(string Version, string Sha1);

@@ -73,7 +73,7 @@ namespace lunch.Tests.ViewModels
         {
             using var settings = new Settings(Path.Combine(root, "settings.json"), log);
             var downloads = new Downloads([], log, root);
-            var packs = new InstalledPacks(root, log, downloads, new GameFiles(root, downloads, log));
+            var packs = new InstalledPacks(root, log, downloads, new GameFiles(root, downloads, log, []));
             var window = new MainWindowViewModel(
                 new EventLogViewModel(log, action => action()),
                 new BlueprintListViewModel(
