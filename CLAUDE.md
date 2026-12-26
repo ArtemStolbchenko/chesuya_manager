@@ -51,7 +51,9 @@ without having seen it pass.
 
 - Every change, however small, starts on a new branch from the latest `main` and
   goes through a pull request. Never push to `main`.
-- One change per pull request, small enough to review on a phone.
+- One pull request per batch of tickets, with separate commits for each ticket.
+  Batches are listed in the tickets' `README.md`. Work outside a batch gets its own
+  pull request.
 - When CI is green, stop and hand over. Artem reviews and merges. Never merge or
   turn on auto-merge yourself.
 - A bug fix comes with a test that fails without it.

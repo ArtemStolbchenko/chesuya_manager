@@ -361,6 +361,10 @@ Undecided:
 Steps 1 to 11 make the first usable version. They are split into tickets in
 `.scratch/first-version/`, which also decide the order.
 
+The first version also takes a small part of steps 12 and 13 forward: turning an
+existing game folder into a blueprint, looking files up on Modrinth by their hash.
+Otherwise Chesuya's blueprint would have to be written by hand.
+
 1. Test project, plus reading and checking `blueprint.json`
 2. Read `from` and `downloads` in `blueprint.json`
 3. The event log, and `Network` as the only way to the internet
