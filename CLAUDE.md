@@ -55,7 +55,7 @@ without having seen it pass.
   test fails if other code uses `System.Net` or `LibGit2Sharp`
 - `lunch/Domain/Players`: what counts as a valid username, and the player id that belongs to it
 - `lunch/Persistence`: `Settings`, what lunch remembers between starts. To remember
-  something new, add a property to `SettingsValues`
+  something new, add a property to `SettingsValues`. `LunchFolder` decides where all of lunch's files are
 - `lunch/Languages`: everything lunch says. `Texts` has it in English, and each other language is a class
   that overrides all of it. To add a language, add its class and list it in `Language.All`
 - `lunch/ViewModels`, `lunch/Views`: UI

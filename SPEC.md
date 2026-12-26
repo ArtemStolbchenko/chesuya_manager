@@ -291,6 +291,9 @@ importing, exporting to a folder, and installing from a full copy.
 
 lunch never writes to `.minecraft` or to XMCL's folders.
 
+Java can't start from a path with letters that the PC's code page doesn't have, such as `C:\Users\Артём` on
+an English Windows. On such a PC, all of this is in `C:\ProgramData\lunch`, which other users of the PC can read.
+
 ## Flow 1: create
 
 Start a new pack: choose a name, a Minecraft version and optionally a loader.

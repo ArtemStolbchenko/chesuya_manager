@@ -66,7 +66,7 @@ namespace lunch.Tests.Games
             Assert.All(Loader.Ran, step => Assert.DoesNotContain("DOWNLOAD_MOJMAPS", step.Arguments));
 
             var first = Loader.Ran[0];
-            Assert.Equal(Path.Combine(shared, "java", minecraft.JavaSha1, "bin", "javaw.exe"), first.Program);
+            Assert.Equal(Path.Combine(shared, "java", minecraft.JavaSha1, "bin", "java.exe"), first.Program);
             var tools = Path.Combine(shared, "libraries", "org", "tools");
             Assert.Equal(
                 [
