@@ -289,7 +289,7 @@ namespace lunch.Tests.ViewModels
         private (Settings, BlueprintListViewModel) Start()
         {
             var started = new Settings(Path.Combine(root, "settings.json"), log);
-            var packs = new InstalledPacks(root, log, new Downloads([places], log));
+            var packs = new InstalledPacks(root, log, new Downloads([places], log, Path.Combine(root, "downloads")));
             return (started, new BlueprintListViewModel(source, repo, packs, started, log));
         }
 

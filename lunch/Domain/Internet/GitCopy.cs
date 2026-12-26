@@ -139,12 +139,12 @@ namespace lunch.Models.Internet
             {
                 // GitHub asks for a login instead of saying that a repo doesn't exist.
                 if (askedForLogin)
-                    throw new NetworkException("The repo doesn't exist, or not everyone may read it.", e);
+                    throw new NetworkException("The repo doesn't exist, or not everyone may read it.", e, mayPass: false);
 
                 if (!IsReadable())
                     throw new GitCopyDamagedException(e);
 
-                throw new NetworkException($"The repo can't be reached. Reason: {e.Message}", e);
+                throw new NetworkException($"The repo can't be reached. Reason: {e.Message.Trim().TrimEnd('.')}.", e);
             }
         }
 

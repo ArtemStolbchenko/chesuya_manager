@@ -1,6 +1,7 @@
 using lunch.Models.Blueprints;
 using lunch.Models.Internet;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace lunch.Models.Downloading
@@ -12,6 +13,8 @@ namespace lunch.Models.Downloading
 
         public bool Handles(Place place) => place is WebPlace;
 
-        public Task<Stream> OpenAsync(Place place) => network.OpenAsync(((WebPlace)place).Url);
+        public Task<(Stream Content, bool Continues)> OpenAsync(
+            Place place, long start, CancellationToken cancellation) =>
+            network.OpenAsync(((WebPlace)place).Url, start, cancellation);
     }
 }

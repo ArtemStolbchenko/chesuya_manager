@@ -41,7 +41,8 @@ namespace lunch
                 .AddSingleton<IPlaceHandler, WebHandler>()
                 .AddSingleton(provider => new Downloads(
                     provider.GetServices<IPlaceHandler>(),
-                    provider.GetRequiredService<EventLog>()))
+                    provider.GetRequiredService<EventLog>(),
+                    Path.Combine(LunchFolder, "downloads")))
                 .AddSingleton(provider => new InstalledPacks(
                     LunchFolder,
                     provider.GetRequiredService<EventLog>(),

@@ -70,7 +70,7 @@ namespace lunch.Tests.ViewModels
                 new BlueprintListViewModel(
                     new FolderSource(settings),
                     new FolderSource(settings),
-                    new InstalledPacks(root, log, new Downloads([], log)),
+                    new InstalledPacks(root, log, new Downloads([], log, root)),
                     settings,
                     log),
                 settings);
