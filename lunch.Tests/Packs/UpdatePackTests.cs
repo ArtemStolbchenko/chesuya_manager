@@ -371,22 +371,22 @@ namespace lunch.Tests.Packs
         public async Task Move_that_fails_at_any_moment_puts_everything_back()
         {
             var (before, after) = await PrepareBigUpdateAsync();
-            var targets = new List<string>();
+            var moves = new List<(string From, string To)>();
             var copy = Copy(lunchFolder);
             await Packs((from, to, replace) =>
             {
-                targets.Add(Path.GetRelativePath(copy, to));
+                moves.Add((Path.GetRelativePath(copy, from), Path.GetRelativePath(copy, to)));
                 File.Move(from, to, replace);
             }, copy).UpdateAsync(blueprint!);
             Assert.Equal(after, Contents(copy));
 
-            // The first, one in the middle, and the last. Each waits for two seconds before giving up.
-            var results = await Task.WhenAll(new[] { 0, targets.Count / 2, targets.Count - 1 }.Select(async i =>
+            // Each of them waits for two seconds before giving up.
+            var results = await Task.WhenAll(moves.Select(async move =>
             {
                 var folder = Copy(lunchFolder);
                 var failing = Packs((from, to, replace) =>
                 {
-                    if (to == Path.Combine(folder, targets[i]) && from != Path.Combine(folder, targets[i]))
+                    if (from == Path.Combine(folder, move.From) && to == Path.Combine(folder, move.To))
                         throw new IOException("In use.");
                     File.Move(from, to, replace);
                 }, folder);
@@ -398,7 +398,7 @@ namespace lunch.Tests.Packs
                 Assert.NotNull(result.Pack);
                 Assert.Equal(before, result.Contents);
             });
-            Assert.Equal(3, reported.Count(e => e.Level == EventLevel.Problem));
+            Assert.Equal(moves.Count, reported.Count(e => e.Level == EventLevel.Problem));
         }
 
         [Fact]
