@@ -29,6 +29,7 @@ without having seen it pass.
   through `EventLog`, not the console
 - `lunch/Domain/Sources`: where blueprints come from. Each kind implements
   `IBlueprintSource`, like `FolderSource`
+- `lunch/Domain/Packs`: the installed packs, and installing one from a blueprint
 - `lunch/Domain/Players`: what counts as a valid username
 - `lunch/Persistence`: `Settings`, what lunch remembers between starts. To remember
   something new, add a property to `SettingsValues`

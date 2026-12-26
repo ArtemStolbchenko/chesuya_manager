@@ -6,6 +6,7 @@ using Avalonia.Data.Core;
 using Avalonia.Data.Core.Plugins;
 using Avalonia.Markup.Xaml;
 using lunch.Models.Events;
+using lunch.Models.Packs;
 using lunch.ViewModels;
 using lunch.Views;
 using Microsoft.Extensions.DependencyInjection;
@@ -40,6 +41,7 @@ namespace lunch
                 services.GetRequiredService<EventLog>().Info("lunch was started.");
 
                 // Not waited for, so the window opens right away.
+                _ = services.GetRequiredService<InstalledPacks>().CleanUpAsync();
                 _ = viewModel.LoadAsync();
             }
 

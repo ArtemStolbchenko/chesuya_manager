@@ -1,5 +1,6 @@
 ﻿using Avalonia.Threading;
 using lunch.Models.Events;
+using lunch.Models.Packs;
 using lunch.Models.Sources;
 using lunch.Persistence;
 using lunch.ViewModels;
@@ -29,6 +30,7 @@ namespace lunch
                 .AddSingleton<RunOnUiThread>(action => Dispatcher.UIThread.Post(action))
                 .AddSingleton<EventLogViewModel>()
                 .AddSingleton<IBlueprintSource, FolderSource>()
+                .AddSingleton(provider => new InstalledPacks(LunchFolder, provider.GetRequiredService<EventLog>()))
                 .AddSingleton<BlueprintListViewModel>()
                 .AddTransient<MainWindowViewModel>();
         }

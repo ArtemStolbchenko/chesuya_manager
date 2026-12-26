@@ -1,7 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:lunch.ViewModels"
-             xmlns:sources="using:lunch.Models.Sources"
              x:Class="lunch.Views.BlueprintListView"
              x:DataType="vm:BlueprintListViewModel">
 
@@ -34,20 +33,35 @@
 
             <ScrollViewer>
                 <ItemsControl ItemsSource="{Binding Blueprints}">
-                    <ItemsControl.DataTemplates>
-                        <DataTemplate DataType="sources:UsableBlueprint">
-                            <StackPanel Margin="0,6">
-                                <TextBlock Text="{Binding Blueprint.Name}" FontWeight="Bold" TextWrapping="Wrap"/>
-                                <TextBlock Text="{Binding Blueprint.Description}" TextWrapping="Wrap"/>
-                            </StackPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:BlueprintRowViewModel">
+                            <DockPanel Margin="0,6">
+                                <Panel DockPanel.Dock="Right" Margin="12,0,0,0">
+                                    <Button Content="Install"
+                                            Command="{Binding $parent[UserControl].((vm:BlueprintListViewModel)DataContext).InstallCommand}"
+                                            CommandParameter="{Binding}"
+                                            IsVisible="{Binding CanInstall}"/>
+                                    <TextBlock Text="Installing..."
+                                               IsVisible="{Binding IsInstalling}"
+                                               VerticalAlignment="Center"/>
+                                    <TextBlock Text="Installed"
+                                               IsVisible="{Binding IsInstalled}"
+                                               VerticalAlignment="Center"
+                                               Opacity="0.7"/>
+                                </Panel>
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Name}" FontWeight="Bold" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{Binding Description}"
+                                               IsVisible="{Binding Description, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                               TextWrapping="Wrap"/>
+                                    <TextBlock Text="{Binding Problem}"
+                                               IsVisible="{Binding Problem, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                               Foreground="OrangeRed"
+                                               TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </DockPanel>
                         </DataTemplate>
-                        <DataTemplate DataType="sources:BrokenBlueprint">
-                            <StackPanel Margin="0,6">
-                                <TextBlock Text="{Binding Id}" FontWeight="Bold" TextWrapping="Wrap" Opacity="0.7"/>
-                                <TextBlock Text="{Binding Problem}" Foreground="OrangeRed" TextWrapping="Wrap"/>
-                            </StackPanel>
-                        </DataTemplate>
-                    </ItemsControl.DataTemplates>
+                    </ItemsControl.ItemTemplate>
                 </ItemsControl>
             </ScrollViewer>
         </DockPanel>

@@ -259,6 +259,7 @@ importing, exporting to a folder, and installing from a full copy.
   settings.json       the username and other choices
   sources\            local copies of blueprint repos
   shared\             libraries, assets, Java
+  unfinished\         installs in progress, cleaned up at the next start
   packs\<id>\
     pack.json         versions, hashes, and which files came from the blueprint
     versions\         this pack's Minecraft jar and loader
