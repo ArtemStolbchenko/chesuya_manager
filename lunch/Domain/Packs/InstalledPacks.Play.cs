@@ -2,6 +2,7 @@ using lunch.Models.Games;
 using System;
 using System.ComponentModel;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace lunch.Models.Packs
@@ -9,6 +10,9 @@ namespace lunch.Models.Packs
     /// <summary>Playing an installed pack.</summary>
     internal sealed partial class InstalledPacks
     {
+        private const string StillRunning =
+            "Its game is still running. Close it, or any program that has the game's log open, and try again.";
+
         /// <summary>
         /// Starts a pack and waits until the player closes the game. Uses only what is on this PC.
         /// If it can't be started or stops with an error, that is reported.
@@ -41,10 +45,53 @@ namespace lunch.Models.Packs
                 if (!FinishUpdate(folder) || ReadRecord(folder) is not { Problem: null } pack)
                     return;
 
+                if (IsGameRunning(pack))
+                {
+                    eventLog.Problem($"{pack.Record.Name} wasn't started. {StillRunning}", pack: id);
+                    return;
+                }
+
                 if (await CommandForAsync(pack, username) is { } command)
                     await RunAsync(pack, command);
             }
         }
+
+        /// <summary>
+        /// A game that was started before lunch was closed no longer holds the pack's lock. But
+        /// every game keeps its own log open for as long as it runs.
+        /// </summary>
+        private static bool IsGameRunning(Pack pack)
+        {
+            // Virus scanners on Windows can keep a file busy for a moment too.
+            for (var attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    using var log = new FileStream(
+                        GameLogOf(pack), FileMode.Open, FileAccess.Read, FileShare.None);
+                    return false;
+                }
+                catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
+                {
+                    return false;
+                }
+                catch (IOException) when (attempt < 10)
+                {
+                    Thread.Sleep(100);
+                }
+                catch (IOException)
+                {
+                    return true;
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    // That has another reason, and starting or updating finds out if it matters.
+                    return false;
+                }
+            }
+        }
+
+        private static string GameLogOf(Pack pack) => Path.Combine(pack.GameFolder, "logs", "latest.log");
 
         /// <summary>Null if the pack can't be started, after reporting why.</summary>
         private async Task<StartCommand?> CommandForAsync(Pack pack, string username)
@@ -114,7 +161,7 @@ namespace lunch.Models.Packs
             }
 
             // An older log is about an earlier game, and would send the player the wrong way.
-            var log = Path.Combine(pack.GameFolder, "logs", "latest.log");
+            var log = GameLogOf(pack);
             var hasLog = File.Exists(log) && File.GetLastWriteTimeUtc(log) >= started;
             eventLog.Problem(
                 $"{name} stopped with an error (code {exitCode}). "

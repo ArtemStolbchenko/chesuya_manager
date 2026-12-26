@@ -180,6 +180,30 @@ namespace lunch.Tests.Packs
         }
 
         [Fact]
+        public async Task Game_that_kept_running_after_lunch_was_closed_is_noticed()
+        {
+            var pack = await InstallAsync();
+            var gameLog = Path.Combine(pack.GameFolder, "logs", "latest.log");
+            Directory.CreateDirectory(Path.GetDirectoryName(gameLog)!);
+            File.WriteAllText(gameLog, "Still playing.");
+            reported.Clear();
+
+            using (new FileStream(gameLog, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                await PlayAsync(pack);
+                await Packs().UpdateAsync(Listed(null, null));
+            }
+
+            Assert.Empty(started);
+            var problems = reported.Where(e => e.Level == EventLevel.Problem).ToList();
+            Assert.Equal(2, problems.Count);
+            Assert.All(problems, e => Assert.Contains("still running", e.Message));
+
+            await PlayAsync(pack);
+            Assert.Single(started);
+        }
+
+        [Fact]
         public async Task Crash_leads_to_the_log_of_the_game()
         {
             var pack = await InstallAsync();

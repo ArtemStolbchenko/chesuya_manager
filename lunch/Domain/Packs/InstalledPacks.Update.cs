@@ -125,6 +125,9 @@ namespace lunch.Models.Packs
             var blueprint = listed.Blueprint;
             RejectNewVersions(pack.Record, blueprint);
 
+            if (IsGameRunning(pack))
+                throw new InstallFailedException(StillRunning);
+
             Directory.CreateDirectory(unfinishedFolder);
             var unfinished = Path.Combine(unfinishedFolder, Guid.NewGuid().ToString("N"));
             using var inUse = Lock(unfinished);
