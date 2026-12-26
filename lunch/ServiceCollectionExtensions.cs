@@ -1,6 +1,6 @@
 ﻿using Avalonia.Threading;
 using lunch.Models.Events;
-using lunch.Models.Modpacks;
+using lunch.Models.Sources;
 using lunch.Persistence;
 using lunch.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
@@ -28,9 +28,9 @@ namespace lunch
                     provider.GetRequiredService<EventLog>()))
                 .AddSingleton<RunOnUiThread>(action => Dispatcher.UIThread.Post(action))
                 .AddSingleton<EventLogViewModel>()
-                .AddTransient<MainWindowViewModel>()
-                .AddTransient<IModpackService, ModpackService>()
-                .AddTransient<IModpackSourceService, ModpackSourceService>();
+                .AddSingleton<IBlueprintSource, FolderSource>()
+                .AddSingleton<BlueprintListViewModel>()
+                .AddTransient<MainWindowViewModel>();
         }
 
     }

@@ -71,11 +71,12 @@
                        Foreground="White"
                        Margin="0,30,0,0"/>
 
-            <StackPanel Grid.Row="1"
-                        Width="230"
-                        Spacing="12"
-                        HorizontalAlignment="Center"
-                        VerticalAlignment="Center">
+            <Grid Grid.Row="1"
+                  RowDefinitions="Auto,*"
+                  RowSpacing="12"
+                  Width="420"
+                  HorizontalAlignment="Center"
+                  Margin="0,12">
 
                 <Border Background="{DynamicResource SystemControlBackgroundAltHighBrush}"
                         CornerRadius="8"
@@ -91,14 +92,9 @@
                     </StackPanel>
                 </Border>
 
-                <Button Content="Update"
-                        Command="{Binding PlayCommand}"
-                        Height="70"
-                        FontSize="18"
-                        HorizontalAlignment="Stretch"
-                        HorizontalContentAlignment="Center"
-                        VerticalContentAlignment="Center"/>
-            </StackPanel>
+                <views:BlueprintListView Grid.Row="1"
+                                         DataContext="{Binding Blueprints}"/>
+            </Grid>
 
             <Button Grid.Row="2"
                     Content="What lunch did"

@@ -4,13 +4,13 @@
 
 **Blocked by:** 03 (Remember the username)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Tested at:** asking a source for its blueprints, and what the window lists
 
-- [ ] Every folder under `blueprints/` is listed. One broken blueprint doesn't hide the others.
-- [ ] The chosen folder is remembered.
-- [ ] A folder that is missing or has no blueprints gives a clear message, not an empty window.
-- [ ] The source says that it doesn't need the internet.
-- [ ] The window stays responsive while a slow folder is read.
-- [ ] The old `Modpack` and source lookup classes and the path to one specific PC are gone. `CLAUDE.md` no longer describes them.
+- [x] Every folder under `blueprints/` is listed. One broken blueprint doesn't hide the others.
+- [x] The chosen folder is remembered.
+- [x] A folder that is missing or has no blueprints gives a clear message, not an empty window.
+- [x] The source says that it doesn't need the internet.
+- [x] The window stays responsive while a slow folder is read.
+- [x] The old `Modpack` and source lookup classes and the path to one specific PC are gone. `CLAUDE.md` no longer describes them.
