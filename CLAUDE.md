@@ -20,6 +20,9 @@ means. Work on one ticket at a time and update its status and checkboxes.
 - Test with the real servers: the same as Test, with `LUNCH_REAL_SERVERS=1` set. Downloads
   a whole Minecraft and NeoForge, so it isn't part of CI. Outside Windows it needs `java`
 
+`.github/workflows/weekly-check.yml` runs `lunch.Tests/WeeklyCheck` against the real servers every
+Monday: it tries every place in the blueprints on GitHub and installs each one, on Windows.
+
 CI builds and tests Debug and Release on every pull request. If you can't build locally
 (no NuGet access), say so and rely on CI. Never report a build as passing
 without having seen it pass.
