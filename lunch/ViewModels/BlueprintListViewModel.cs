@@ -17,6 +17,7 @@ namespace lunch.ViewModels
     {
         private int latestListing;
         private string? installingId;
+        private InstallProgress? installProgress;
         private int finishedInstalls;
         private IReadOnlyList<Pack> installed = [];
 
@@ -51,9 +52,11 @@ namespace lunch.ViewModels
             installingId = row.Id;
             row.IsInstalling = true;
 
-            var pack = await packs.InstallAsync(row.Usable!);
+            // Progress brings every report back to the UI thread.
+            var pack = await packs.InstallAsync(row.Usable!, new Progress<InstallProgress>(ShowProgress));
 
             installingId = null;
+            installProgress = null;
             finishedInstalls++;
 
             if (pack is not null)
@@ -63,8 +66,21 @@ namespace lunch.ViewModels
             foreach (var current in Blueprints.Where(b => HasId(b, row.Id)))
             {
                 current.IsInstalling = false;
+                current.Progress = null;
                 current.Pack = pack;
             }
+        }
+
+        private void ShowProgress(InstallProgress progress)
+        {
+            // A late report must not end up in the next install.
+            if (installingId is null)
+                return;
+
+            installProgress = progress;
+
+            foreach (var row in Blueprints.Where(b => HasId(b, installingId)))
+                row.Progress = progress;
         }
 
         /// <summary>Lists what is in the chosen folder now, and what is installed.</summary>
@@ -154,7 +170,10 @@ namespace lunch.ViewModels
             }
 
             foreach (var row in rows.Where(r => HasId(r, installingId)))
+            {
                 row.IsInstalling = true;
+                row.Progress = installProgress;
+            }
 
             return rows;
         }

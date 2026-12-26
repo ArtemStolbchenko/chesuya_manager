@@ -1,7 +1,9 @@
 using lunch.Models.Blueprints;
+using lunch.Models.Downloading;
 using lunch.Models.Events;
 using lunch.Models.Packs;
 using lunch.Models.Sources;
+using lunch.Tests.Downloading;
 using System;
 using System.Collections.Concurrent;
 using System.IO;
@@ -15,11 +17,16 @@ namespace lunch.Tests.Packs
 {
     public sealed class InstalledPacksTests : IDisposable
     {
+        private const string Abc = "a9993e364706816aba3e25717850c26c9cd0d89d";
+        private const string Empty = "da39a3ee5e6b4b0d3255bfef95601890afd80709";
+
         private readonly string root = Directory.CreateTempSubdirectory("lunch-tests-").FullName;
         private readonly string lunchFolder;
         private readonly string blueprintFolder;
         private readonly EventLog log;
         private readonly ConcurrentQueue<LogEvent> reported = [];
+        private readonly FakePlaces places = new();
+        private readonly Downloads downloads;
 
         public InstalledPacksTests()
         {
@@ -27,6 +34,7 @@ namespace lunch.Tests.Packs
             blueprintFolder = Path.Combine(root, "source", "chesuya");
             log = new EventLog(Path.Combine(root, "events.jsonl"));
             log.Reported += reported.Enqueue;
+            downloads = new Downloads([places], log);
 
             Bundle("mods/a.jar", "abc");
             Bundle("config/deep/b.toml", "");
@@ -44,7 +52,7 @@ namespace lunch.Tests.Packs
         {
             Directory.CreateDirectory(Path.Combine(blueprintFolder, "files", "resourcepacks"));
 
-            var pack = await new InstalledPacks(lunchFolder, log).InstallAsync(Blueprint());
+            var pack = await new InstalledPacks(lunchFolder, log, downloads).InstallAsync(Blueprint());
 
             Assert.Equal(Path.Combine(lunchFolder, "packs", "chesuya"), pack!.Folder);
             Assert.Equal(
@@ -76,7 +84,7 @@ namespace lunch.Tests.Packs
         {
             Directory.Delete(Path.Combine(blueprintFolder, "files"), recursive: true);
 
-            var pack = await new InstalledPacks(lunchFolder, log).InstallAsync(Blueprint());
+            var pack = await new InstalledPacks(lunchFolder, log, downloads).InstallAsync(Blueprint());
 
             Assert.Empty(pack!.Record.Files);
             Assert.True(Directory.Exists(pack.GameFolder));
@@ -85,10 +93,10 @@ namespace lunch.Tests.Packs
         [Fact]
         public async Task Installed_pack_is_recognised_after_a_restart_without_its_source()
         {
-            var installed = await new InstalledPacks(lunchFolder, log).InstallAsync(Blueprint());
+            var installed = await new InstalledPacks(lunchFolder, log, downloads).InstallAsync(Blueprint());
             Directory.Delete(Path.Combine(root, "source"), recursive: true);
 
-            var found = Assert.Single(await new InstalledPacks(lunchFolder, log).ListAsync());
+            var found = Assert.Single(await new InstalledPacks(lunchFolder, log, downloads).ListAsync());
 
             Assert.Equal(("chesuya", installed!.Folder), (found.Id, found.Folder));
             Assert.Equal("Chesuya", found.Record.Name);
@@ -100,7 +108,7 @@ namespace lunch.Tests.Packs
         [Fact]
         public async Task First_start_has_no_packs_and_nothing_to_report()
         {
-            var packs = new InstalledPacks(lunchFolder, log);
+            var packs = new InstalledPacks(lunchFolder, log, downloads);
             await packs.CleanUpAsync();
 
             Assert.Empty(await packs.ListAsync());
@@ -114,7 +122,7 @@ namespace lunch.Tests.Packs
         [InlineData("{ \"name\": \"Chesuya\" }")]
         public async Task Damaged_pack_is_reported_and_does_not_hide_the_others(string? record)
         {
-            var packs = new InstalledPacks(lunchFolder, log);
+            var packs = new InstalledPacks(lunchFolder, log, downloads);
             await packs.InstallAsync(Blueprint());
             var damaged = Directory.CreateDirectory(Path.Combine(lunchFolder, "packs", "broken")).FullName;
             if (record is not null)
@@ -128,21 +136,86 @@ namespace lunch.Tests.Packs
         }
 
         [Fact]
-        public async Task Blueprint_that_needs_downloads_is_refused()
+        public async Task Downloads_are_part_of_the_pack_and_its_record()
         {
-            var blueprint = Blueprint();
-            var download = new Download("mods/c.jar", new LockedFile("", [new UnknownPlace("x")]));
+            places.Files["c"] = "abc";
+            places.Files["d"] = "";
+            var progress = new Reports();
+
+            var pack = await new InstalledPacks(lunchFolder, log, downloads).InstallAsync(
+                WithDownloads(new("mods/c.jar", From("c", Abc)), new("shaderpacks/deep/d.zip", From("d", Empty))),
+                progress);
+
+            Assert.Equal("abc", File.ReadAllText(Path.Combine(pack!.GameFolder, "mods", "c.jar")));
+            Assert.Equal(
+                [new("mods/c.jar", Abc), new("shaderpacks/deep/d.zip", Empty)],
+                pack.Record.Files.TakeLast(2));
+            Assert.Equal((new(0, 2), new(2, 2)), (progress.All.First(), progress.All.Last()));
+            Assert.Equal(EventLevel.Info, Assert.Single(reported).Level);
+            AssertNothingUnfinished();
+        }
+
+        [Fact]
+        public async Task Pack_is_installed_with_a_warning_if_a_place_was_skipped()
+        {
+            places.Files["c"] = "abc";
+            var file = new LockedFile(Abc, [new UnknownPlace("google-drive"), FakePlaces.At("c")]);
+
+            Assert.NotNull(await new InstalledPacks(lunchFolder, log, downloads).InstallAsync(
+                WithDownloads(new Download("mods/c.jar", file))));
+
+            Assert.Equal([EventLevel.Warning, EventLevel.Info], reported.Select(e => e.Level));
+            var warning = reported.First();
+            Assert.Equal(("chesuya", "mods/c.jar"), (warning.Pack, warning.File));
+            Assert.Contains("google-drive", warning.Message);
+        }
+
+        [Fact]
+        public async Task One_download_that_fails_stops_the_whole_install()
+        {
+            places.Files["c"] = "abc";
+            places.Files["d"] = "wrong";
 
             await AssertFailsAsync(
-                new InstalledPacks(lunchFolder, log),
-                blueprint with { Blueprint = blueprint.Blueprint with { Downloads = [download] } },
-                "can't download");
+                new InstalledPacks(lunchFolder, log, downloads),
+                WithDownloads(new("mods/c.jar", From("c", Abc)), new("mods/d.jar", From("d", Empty))),
+                "https://test/d: It gave a different file",
+                "mods/d.jar");
+        }
+
+        [Fact]
+        public async Task Full_disk_while_downloading_stops_the_install()
+        {
+            places.Files["c"] = "abc";
+            var full = new Downloads([places], log, path => new FullDisk(path));
+
+            await AssertFailsAsync(
+                new InstalledPacks(lunchFolder, log, full),
+                WithDownloads(new Download("mods/c.jar", From("c", Abc))),
+                "disk isn't full",
+                "mods/c.jar");
+        }
+
+        [Theory]
+        [InlineData("saves", "saves/c.jar", "saves")]
+        [InlineData("Saves/deep/c.jar", "saves", "Saves")]
+        [InlineData("mods/a.jar/c.jar", "d.jar", "mods/a.jar")]
+        [InlineData("config", "d.jar", "config")]
+        public async Task File_that_is_also_needed_as_a_folder_stops_the_install(
+            string first, string second, string file)
+        {
+            await AssertFailsAsync(
+                new InstalledPacks(lunchFolder, log, downloads),
+                WithDownloads(new(first, From("c", Abc)), new(second, From("d", Abc))),
+                "also needs a folder",
+                file);
+            Assert.Empty(places.Asked);
         }
 
         [Fact]
         public async Task Installing_twice_leaves_the_first_pack_alone()
         {
-            var packs = new InstalledPacks(lunchFolder, log);
+            var packs = new InstalledPacks(lunchFolder, log, downloads);
             var pack = await packs.InstallAsync(Blueprint());
             var options = Path.Combine(pack!.GameFolder, "options.txt");
             File.WriteAllText(options, "changed");
@@ -160,7 +233,7 @@ namespace lunch.Tests.Packs
             var file = Path.Combine(blueprintFolder, "files", "mods", "a.jar");
             using var openElsewhere = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
 
-            await AssertFailsAsync(new InstalledPacks(lunchFolder, log), Blueprint(), "can't be read", "files/mods/a.jar");
+            await AssertFailsAsync(new InstalledPacks(lunchFolder, log, downloads), Blueprint(), "can't be read", "files/mods/a.jar");
         }
 
         [Theory]
@@ -168,12 +241,12 @@ namespace lunch.Tests.Packs
         [InlineData("pack.json", null)]
         public async Task Full_disk_stops_the_install(string fullAt, string? file)
         {
-            var packs = new InstalledPacks(lunchFolder, log, path => Path.GetFileName(path) == fullAt
+            var packs = new InstalledPacks(lunchFolder, log, downloads, path => Path.GetFileName(path) == fullAt
                 ? new FullDisk(path)
                 : File.Create(path));
 
             await AssertFailsAsync(packs, Blueprint(), "disk isn't full", file);
-            Assert.NotNull(await new InstalledPacks(lunchFolder, log).InstallAsync(Blueprint()));
+            Assert.NotNull(await new InstalledPacks(lunchFolder, log, downloads).InstallAsync(Blueprint()));
         }
 
         [Theory]
@@ -202,7 +275,7 @@ namespace lunch.Tests.Packs
                 return;
             }
 
-            await AssertFailsAsync(new InstalledPacks(lunchFolder, log), blueprint, "is a link");
+            await AssertFailsAsync(new InstalledPacks(lunchFolder, log, downloads), blueprint, "is a link");
             Assert.True(File.Exists(Path.Combine(outside, "secret.txt")));
         }
 
@@ -213,7 +286,7 @@ namespace lunch.Tests.Packs
         {
             using var reached = new SemaphoreSlim(0);
             using var goOn = new ManualResetEventSlim();
-            var packs = new InstalledPacks(lunchFolder, log, path =>
+            var packs = new InstalledPacks(lunchFolder, log, downloads, path =>
             {
                 var file = File.Create(path);
                 if (Path.GetFileName(path) == closedAt)
@@ -239,7 +312,7 @@ namespace lunch.Tests.Packs
                 CopyFolder(lunchFolder, afterClosing);
 
                 // A second lunch window doesn't touch an install that is still running.
-                await new InstalledPacks(lunchFolder, log).CleanUpAsync();
+                await new InstalledPacks(lunchFolder, log, downloads).CleanUpAsync();
                 Assert.Empty(reported);
             }
             finally
@@ -250,7 +323,7 @@ namespace lunch.Tests.Packs
             Assert.NotNull(await installing);
             reported.Clear();
 
-            var restarted = new InstalledPacks(afterClosing, log);
+            var restarted = new InstalledPacks(afterClosing, log, downloads);
             Assert.NotEmpty(FilesIn(afterClosing));
             Assert.Empty(await restarted.ListAsync());
             await restarted.CleanUpAsync();
@@ -294,6 +367,14 @@ namespace lunch.Tests.Packs
                 [],
                 6144));
 
+        private UsableBlueprint WithDownloads(params Download[] wanted)
+        {
+            var blueprint = Blueprint();
+            return blueprint with { Blueprint = blueprint.Blueprint with { Downloads = wanted } };
+        }
+
+        private static LockedFile From(string name, string sha1) => new(sha1, [FakePlaces.At(name)]);
+
         private void Bundle(string path, string text)
         {
             var file = Path.Combine(blueprintFolder, "files", path);
@@ -316,6 +397,13 @@ namespace lunch.Tests.Packs
             // The files that are open now can't be read, and what is in them doesn't matter here.
             foreach (var file in FilesIn(from))
                 File.WriteAllText(Path.Combine(to, file), "");
+        }
+
+        private sealed class Reports : IProgress<InstallProgress>
+        {
+            public ConcurrentQueue<InstallProgress> All { get; } = [];
+
+            public void Report(InstallProgress value) => All.Enqueue(value);
         }
 
         private sealed class FullDisk(string path) : FileStream(path, FileMode.CreateNew)
