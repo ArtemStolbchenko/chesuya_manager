@@ -2,6 +2,7 @@ using lunch.Models.Blueprints;
 using lunch.Models.Downloading;
 using lunch.Models.Events;
 using lunch.Models.Games;
+using lunch.Persistence;
 using lunch.Tests.Downloading;
 using System;
 using System.Collections.Concurrent;
@@ -110,6 +111,25 @@ namespace lunch.Tests.Games
             Assert.Contains($"https://test/{name}", e.Message);
             Assert.False(Directory.Exists(folder));
             Assert.Empty(Loader.Ran);
+        }
+
+        [Fact]
+        public async Task Second_pack_needs_no_internet()
+        {
+            var version = minecraft.Publish();
+            var loader = Loader.Publish();
+            var settings = new Settings(Path.Combine(root, "settings.json"), log);
+            var nearby = new NearbyFiles(
+                new NearbyFolders(root, Path.Combine(root, "appdata"), settings), Path.Combine(root, "nearby.json"), log);
+            var both = new Downloads([places], log, Path.Combine(root, "kept"), FakePlaces.Quick, nearby: nearby);
+            var gameFiles = minecraft.Files(root, both, log);
+            await gameFiles.PrepareAsync(version, Path.Combine(root, "packs", "first", "versions"), loader);
+            places.Asked.Clear();
+
+            await gameFiles.PrepareAsync(version, folder, loader);
+
+            Assert.Empty(places.Asked);
+            Assert.Empty(reported);
         }
 
         [Fact]

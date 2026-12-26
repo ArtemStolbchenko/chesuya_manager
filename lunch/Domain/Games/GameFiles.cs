@@ -322,7 +322,7 @@ namespace lunch.Models.Games
                 {
                     var java = Path.Combine(sharedFolder, "java", javaList.Sha1, "bin", "javaw.exe");
                     await InstallerOf(loader!.Type).InstallAsync(plan, java, FinishOne);
-                    Directory.Delete(loaderFolders.Work, recursive: true);
+                    TryDelete(loaderFolders.Work);
                 }
             }
             catch
@@ -408,7 +408,7 @@ namespace lunch.Models.Games
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                // It is in an unfinished folder, which is removed as a whole.
+                // If the install failed, all of it is removed later. Otherwise a few small files stay.
             }
         }
     }

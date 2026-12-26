@@ -18,7 +18,7 @@ means. Work on one ticket at a time and update its status and checkboxes.
 - Test: `dotnet test lunch.sln`
 - Run: `dotnet run --project lunch`
 - Test with the real servers: the same as Test, with `LUNCH_REAL_SERVERS=1` set. Downloads
-  a whole Minecraft, so it isn't part of CI
+  a whole Minecraft and NeoForge, so it isn't part of CI. Outside Windows it needs `java`
 
 CI builds and tests Debug and Release on every pull request. If you can't build locally
 (no NuGet access), say so and rely on CI. Never report a build as passing
