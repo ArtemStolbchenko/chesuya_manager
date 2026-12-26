@@ -260,6 +260,7 @@ importing, exporting to a folder, and installing from a full copy.
   nearby.json         the hashes of files found on this PC
   sources\            local copies of blueprint repos
   shared\             libraries, assets, Java
+  downloads\          unfinished downloads, and finished ones that a failed install left
   unfinished\         installs in progress, cleaned up at the next start
   packs\<id>\
     pack.json         versions, hashes, and which files came from the blueprint

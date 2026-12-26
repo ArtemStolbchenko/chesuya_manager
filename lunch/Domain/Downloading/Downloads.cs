@@ -13,8 +13,8 @@ namespace lunch.Models.Downloading
 {
     /// <summary>
     /// Gets one exact file, from wherever it can be found. Looks on this PC first, then tries the
-    /// file's places in order, and only accepts a file with the right hash. What it has of a file is kept when it fails, so that
-    /// the next try goes on from there.
+    /// file's places in order, and only accepts a file with the right hash. What it has of a file
+    /// is kept when it fails, so that the next try goes on from there.
     /// </summary>
     internal sealed class Downloads
     {
