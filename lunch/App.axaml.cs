@@ -45,12 +45,26 @@ namespace lunch
                 // Comes after the window, which shows every event from here on.
                 services.GetRequiredService<EventLog>().Info(Texts.Now.LunchStarted);
 
+                AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+                    ReportCrash(services.GetRequiredService<EventLog>(), e.ExceptionObject);
+
                 // Not waited for, so the window opens right away.
                 _ = services.GetRequiredService<InstalledPacks>().CleanUpAsync();
                 _ = viewModel.LoadAsync();
             }
 
             base.OnFrameworkInitializationCompleted();
+        }
+
+        /// <summary>
+        /// For mistakes in lunch itself. It closes right after this, so without it nobody could find out why.
+        /// </summary>
+        internal static void ReportCrash(EventLog eventLog, object exception)
+        {
+            eventLog.Problem(Texts.Now.LunchCrashed(exception.ToString()!));
+
+            // Waits until it is saved.
+            eventLog.Dispose();
         }
     }
 }
