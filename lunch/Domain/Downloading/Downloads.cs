@@ -12,8 +12,8 @@ using System.Threading.Tasks;
 namespace lunch.Models.Downloading
 {
     /// <summary>
-    /// Gets one exact file, from wherever it can be found. Tries its places in order, and only
-    /// accepts a file with the right hash. What it has of a file is kept when it fails, so that
+    /// Gets one exact file, from wherever it can be found. Looks on this PC first, then tries the
+    /// file's places in order, and only accepts a file with the right hash. What it has of a file is kept when it fails, so that
     /// the next try goes on from there.
     /// </summary>
     internal sealed class Downloads
@@ -29,6 +29,7 @@ namespace lunch.Models.Downloading
         private readonly string keptFolder;
         private readonly DownloadLimits limits;
         private readonly Func<string, Stream> openFile;
+        private readonly NearbyFiles? nearby;
         private readonly SemaphoreSlim slots;
 
         // The hashes whose file in the kept folder is being used right now.
@@ -39,18 +40,21 @@ namespace lunch.Models.Downloading
         /// the hash it should get. Has to be on the same disk as the targets.
         /// </param>
         /// <param name="openFile">Replaces how files are opened for writing, to test a full disk.</param>
+        /// <param name="nearby">Finds files that are already on this PC. Null means not to look there.</param>
         public Downloads(
             IEnumerable<IPlaceHandler> handlers,
             EventLog eventLog,
             string keptFolder,
             DownloadLimits? limits = null,
-            Func<string, Stream>? openFile = null)
+            Func<string, Stream>? openFile = null,
+            NearbyFiles? nearby = null)
         {
             this.handlers = handlers.ToList();
             this.eventLog = eventLog;
             this.keptFolder = keptFolder;
             this.limits = limits ?? DownloadLimits.Default;
             this.openFile = openFile ?? OpenFile;
+            this.nearby = nearby;
             slots = new SemaphoreSlim(this.limits.AtOnce);
         }
 
@@ -66,13 +70,17 @@ namespace lunch.Models.Downloading
         /// <exception cref="IOException">The file can't be saved.</exception>
         /// <exception cref="UnauthorizedAccessException">The file can't be saved.</exception>
         /// <exception cref="OperationCanceledException">It was cancelled.</exception>
-        public Task FetchAsync(
+        public async Task FetchAsync(
             LockedFile file,
             string target,
             string name,
             string? pack = null,
-            CancellationToken cancellation = default) =>
-            Task.Run(
+            CancellationToken cancellation = default)
+        {
+            // Starts before waiting for a turn, so that files asked for together share one search.
+            using var search = nearby?.Use();
+
+            await Task.Run(
                 async () =>
                 {
                     await slots.WaitAsync(cancellation);
@@ -86,7 +94,8 @@ namespace lunch.Models.Downloading
                         slots.Release();
                     }
                 },
-                cancellation);
+                cancellation).ConfigureAwait(false);
+        }
 
         /// <summary>
         /// Takes back a fetched file that isn't needed after all, so that it doesn't have to be
@@ -188,6 +197,10 @@ namespace lunch.Models.Downloading
                 return;
 
             var failures = new List<string>();
+
+            if (await CopyNearbyAsync(file.Sha1, partial, failures, cancellation))
+                return;
+
             var noInternet = false;
 
             foreach (var place in file.From)
@@ -233,6 +246,53 @@ namespace lunch.Models.Downloading
                     : $"{name} can't be downloaded from any of its places. Try again later, or ask the "
                         + "blueprint's author for help.")
                 + $" What was tried:\n{string.Join('\n', failures)}");
+        }
+
+        /// <summary>Returns whether the file is now complete, from a copy that is already on this PC.</summary>
+        private async Task<bool> CopyNearbyAsync(
+            string sha1, PartialFile partial, List<string> failures, CancellationToken cancellation)
+        {
+            if (nearby is null)
+                return false;
+
+            foreach (var path in await nearby.FindAsync(sha1, cancellation))
+            {
+                var saving = false;
+
+                try
+                {
+                    await using var input = nearby.Open(path);
+                    var buffer = new byte[81920];
+                    saving = true;
+                    partial.StartOver();
+                    saving = false;
+
+                    while (await input.ReadAsync(buffer, cancellation) is > 0 and var count)
+                    {
+                        saving = true;
+                        partial.Append(buffer.AsSpan(0, count));
+                        saving = false;
+                    }
+
+                    if (partial.Sha1 == sha1)
+                        return true;
+
+                    failures.Add($"- {path}: This copy is damaged or was just changed.");
+                }
+                catch (Exception e) when (!saving && e is (FileNotFoundException or DirectoryNotFoundException))
+                {
+                    // It was removed since the search.
+                    continue;
+                }
+                catch (Exception e) when (!saving && e is (IOException or UnauthorizedAccessException))
+                {
+                    failures.Add($"- {path}: {e.Message}");
+                }
+
+                partial.StartOver();
+            }
+
+            return false;
         }
 
         /// <summary>
