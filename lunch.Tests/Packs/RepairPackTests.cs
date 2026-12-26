@@ -1,12 +1,3 @@
-using lunch.Models.Blueprints;
-using lunch.Models.Downloading;
-using lunch.Models.Events;
-using lunch.Models.Games;
-using lunch.Models.Packs;
-using lunch.Models.Sources;
-using lunch.Persistence;
-using lunch.Tests.Downloading;
-using lunch.Tests.Games;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -16,6 +7,17 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Threading.Tasks;
 using Xunit;
+using lunch.Models.Blueprints;
+using lunch.Models.Downloading;
+using lunch.Models.Events;
+using lunch.Models.Games;
+using lunch.Models.Internet;
+using lunch.Models.Packs;
+using lunch.Models.Sources;
+using lunch.Persistence;
+using lunch.Tests.Downloading;
+using lunch.Tests.Games;
+using lunch.Tests.Sources;
 
 namespace lunch.Tests.Packs
 {
@@ -39,7 +41,7 @@ namespace lunch.Tests.Packs
         {
             lunchFolder = Path.Combine(root, "lunch");
             packFolder = Path.Combine(lunchFolder, "packs", "chesuya");
-            blueprintFolder = Path.Combine(root, "source", "blueprints", "chesuya");
+            blueprintFolder = FakeBlueprint.Folder(root, "source", "blueprints", "chesuya");
             log = new EventLog(Path.Combine(root, "events.jsonl"));
             log.Reported += reported.Enqueue;
             settings = new Settings(Path.Combine(root, "settings.json"), log);
@@ -52,7 +54,9 @@ namespace lunch.Tests.Packs
         {
             settings.Dispose();
             log.Dispose();
-            Directory.Delete(root, recursive: true);
+
+            // Git makes its own files read-only.
+            GitSourceTests.Delete(root);
         }
 
         public static TheoryData<string> GameFilePaths =>
@@ -536,6 +540,76 @@ namespace lunch.Tests.Packs
 
             Assert.Contains("fabric", Assert.Single(reported).Message);
             Assert.Equal(before, Contents(packFolder));
+        }
+
+        /// <summary>Otherwise it would count as the player's own from then on, and never be repaired.</summary>
+        [Theory]
+        [InlineData("2")]
+        [InlineData(null)]
+        public async Task Update_does_not_take_a_damaged_mod_for_the_players_own(string? next)
+        {
+            await InstallAsync(downloaded: "1");
+            File.WriteAllBytes(InGame("mods/web.jar"), Jar("1")[..20]);
+
+            var pack = await Packs().UpdateAsync(Blueprint(version, loader, downloaded: next));
+
+            if (next is null)
+                Assert.False(File.Exists(InGame("mods/web.jar")));
+            else
+                Assert.Equal(Jar(next), File.ReadAllBytes(InGame("mods/web.jar")));
+
+            Assert.DoesNotContain(pack!.Record.Files, f => f.IsPlayers);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task Update_does_not_replace_a_missing_game_folder_by_an_empty_one(bool isVersionChange)
+        {
+            var pack = await InstallAsync(downloaded: "1");
+            Directory.Move(pack.GameFolder, Path.Combine(root, "moved"));
+
+            await Packs().UpdateAsync(
+                isVersionChange ? Changed("loader") : Blueprint(version, loader, downloaded: "2"));
+
+            Assert.False(Directory.Exists(pack.GameFolder));
+            Assert.Contains("game folder is missing", Assert.Single(reported).Message);
+        }
+
+        [Fact]
+        public async Task Mod_that_came_with_a_blueprint_from_GitHub_is_found_again()
+        {
+            WriteBundled("mods/own.jar", Jar("own"));
+            File.WriteAllText(
+                Path.Combine(blueprintFolder, "blueprint.json"),
+                $$"""
+                {
+                  "formatVersion": 1,
+                  "name": "Chesuya",
+                  "minecraft": { "version": "1.20.1", "sha1": "{{version.File.Sha1}}", "from": [{ "url": "https://example.com" }] }
+                }
+                """);
+            var origin = Path.Combine(root, "source");
+            LibGit2Sharp.Repository.Init(origin);
+
+            using (var repo = new LibGit2Sharp.Repository(origin))
+            {
+                var author = new LibGit2Sharp.Signature("a", "a@example.com", DateTimeOffset.UnixEpoch);
+                LibGit2Sharp.Commands.Stage(repo, "*");
+                repo.Commit("First", author, author, new LibGit2Sharp.CommitOptions());
+            }
+
+            using var network = new Network(isOnline: () => Task.FromResult(true));
+            await settings.ChangeAsync(s => s with { BlueprintRepo = origin });
+            var source = new GitSource(Path.Combine(lunchFolder, "sources"), settings, network, log);
+            var listed = Assert.IsType<UsableBlueprint>(Assert.Single((await source.ListAsync()).Blueprints));
+            var blueprint = Blueprint(version, loader) with { Folder = listed.Folder };
+            var pack = await Packs().InstallAsync(blueprint);
+            File.Delete(InGame("mods/own.jar"));
+
+            Assert.True((await RepairAsync(pack!, blueprint)).IsWhole);
+
+            Assert.Equal(Jar("own"), File.ReadAllBytes(InGame("mods/own.jar")));
         }
 
         /// <summary>A blueprint with a newer mod, and something else that is new.</summary>

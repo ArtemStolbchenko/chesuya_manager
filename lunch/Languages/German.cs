@@ -75,6 +75,11 @@ namespace lunch.Languages
         // The event log
 
         public override string LunchStarted => "lunch wurde gestartet.";
+
+        public override string LunchCrashed(string details) =>
+            "lunch musste wegen eines Fehlers in lunch selbst schließen. "
+                + $"Starte es neu und schick diese Meldung an jemanden, der helfen kann:\n{details}";
+
         public override string CopyAll => "Alles kopieren";
         public override string Copied => "Kopiert";
         public override string Details => "Details";
@@ -192,6 +197,7 @@ namespace lunch.Languages
 
         public override string MustBeObject => "muss ein JSON-Objekt sein";
         public override string UnknownField => "ist kein bekanntes Feld";
+        public override string WrittenTwice => "kommt zweimal vor";
         public override string IsMissing => "fehlt";
         public override string CannotBeEmpty => "darf nicht leer sein";
         public override string MustBeInsidePack => "muss ein Ort im Modpack sein, zum Beispiel „mods/my-mod.jar“";
@@ -458,6 +464,9 @@ namespace lunch.Languages
 
         // Updating and repairing
 
+        public override string BlueprintGone =>
+            "Der Bauplan ist nicht mehr da. Prüfe, ob der Ordner oder das Laufwerk verbunden ist, und suche dann neu.";
+
         public override string UpdateNotChecked(string name, string reason) =>
             $"lunch konnte nicht prüfen, ob es ein Update für {name} gibt, weil die Dateien des Bauplans nicht "
                 + $"gelesen werden können. Drücke „{LookAgain}“, um es noch einmal zu versuchen. Grund: {reason}";
@@ -515,9 +524,9 @@ namespace lunch.Languages
         public override string UpdatedFiles(int added, int replaced, int removed) =>
             $"Dateien hinzugefügt: {added}, ersetzt: {replaced}, entfernt: {removed}.";
 
-        public override string SettingsKept(int count) =>
+        public override string SettingsKept(int count, string files) =>
             $"{(count == 1 ? "Eine Einstellungsdatei, die auf diesem PC geändert wurde, wurde" : $"{count} Einstellungsdateien, die auf diesem PC geändert wurden, wurden")} "
-                + "behalten.";
+                + $"behalten: {files}.";
 
         public override string WorldsCopied =>
             "Kopien der Welten von vorher liegen im Ordner „backups“ des Modpacks. lunch löscht sie nie, mach "
@@ -772,6 +781,7 @@ namespace lunch.Languages
         public override string SaysWhoPlays => "verrät, wer spielt oder wo";
         public override string OfTheLauncher => "gehört zum Launcher";
         public override string OfTheSystem => "vom System erstellt";
+        public override string OfGit => "für Git erstellt";
         public override string ModSwitchedOff => "eine ausgeschaltete Mod";
         public override string LinkToNothing => "eine Verknüpfung zu etwas, das nicht mehr da ist";
         public override string LinkInACircle => "eine Verknüpfung zu einem Ordner, in dem sie selbst liegt";
@@ -784,5 +794,7 @@ namespace lunch.Languages
         public override string WindowsUserFolder => "der Ordner eines Windows-Benutzers";
 
         public override string OnLine(string what, int line) => $"{what} (Zeile {line})";
+
+        public override string OnLines(string what, string lines) => $"{what} (Zeilen {lines})";
     }
 }

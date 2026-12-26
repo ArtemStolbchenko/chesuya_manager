@@ -76,6 +76,11 @@ namespace lunch.Languages
         // The event log
 
         public override string LunchStarted => "lunch is gestart.";
+
+        public override string LunchCrashed(string details) =>
+            "lunch moest sluiten door een fout in lunch zelf. "
+                + $"Start het opnieuw en stuur deze melding naar iemand die kan helpen:\n{details}";
+
         public override string CopyAll => "Alles kopiëren";
         public override string Copied => "Gekopieerd";
         public override string Details => "Details";
@@ -193,6 +198,7 @@ namespace lunch.Languages
 
         public override string MustBeObject => "moet een JSON-object zijn";
         public override string UnknownField => "is geen bekend veld";
+        public override string WrittenTwice => "staat er twee keer in";
         public override string IsMissing => "ontbreekt";
         public override string CannotBeEmpty => "mag niet leeg zijn";
         public override string MustBeInsidePack => "moet een plek in het modpack zijn, zoals \"mods/my-mod.jar\"";
@@ -455,6 +461,9 @@ namespace lunch.Languages
 
         // Updating and repairing
 
+        public override string BlueprintGone =>
+            "De blauwdruk is er niet meer. Controleer of de map of schijf verbonden is en zoek dan opnieuw.";
+
         public override string UpdateNotChecked(string name, string reason) =>
             $"lunch kon niet controleren of er een update is voor {name}, omdat de bestanden van de blauwdruk "
                 + $"niet kunnen worden gelezen. Druk op \"{LookAgain}\" om het nog eens te proberen. Reden: {reason}";
@@ -510,9 +519,9 @@ namespace lunch.Languages
         public override string UpdatedFiles(int added, int replaced, int removed) =>
             $"Bestanden toegevoegd: {added}, vervangen: {replaced}, verwijderd: {removed}.";
 
-        public override string SettingsKept(int count) =>
+        public override string SettingsKept(int count, string files) =>
             $"{(count == 1 ? "Eén instellingenbestand dat op deze pc was gewijzigd, is" : $"{count} instellingenbestanden die op deze pc waren gewijzigd, zijn")} "
-                + "behouden.";
+                + $"behouden: {files}.";
 
         public override string WorldsCopied =>
             "Kopieën van de werelden van vóór de update staan in de map \"backups\" van het modpack. lunch "
@@ -766,6 +775,7 @@ namespace lunch.Languages
         public override string SaysWhoPlays => "verraadt wie er speelt, of waar";
         public override string OfTheLauncher => "hoort bij de launcher";
         public override string OfTheSystem => "gemaakt door het systeem";
+        public override string OfGit => "gemaakt voor git";
         public override string ModSwitchedOff => "een uitgeschakelde mod";
         public override string LinkToNothing => "een koppeling naar iets dat er niet meer is";
         public override string LinkInACircle => "een koppeling naar een map waar die zelf in staat";
@@ -778,5 +788,7 @@ namespace lunch.Languages
         public override string WindowsUserFolder => "een map van een Windows-gebruiker";
 
         public override string OnLine(string what, int line) => $"{what} (regel {line})";
+
+        public override string OnLines(string what, string lines) => $"{what} (regels {lines})";
     }
 }

@@ -79,6 +79,11 @@ namespace lunch.Languages
         // The event log
 
         public override string LunchStarted => "Лунчір ся запустив. Дай Боже здоровля!";
+
+        public override string LunchCrashed(string details) =>
+            "Лунчір ся мусів заперти, бо сам дашто поплутав. "
+                + $"Запусти го ищи раз и пошли сись запис тому, хто може помочи:\n{details}";
+
         public override string CopyAll => "Скопіювати вшитко";
         public override string Copied => "Є, скопійовано";
         public override string Details => "А што ся стало?";
@@ -192,6 +197,7 @@ namespace lunch.Languages
 
         public override string MustBeObject => "мусай быти обєктом JSON";
         public override string UnknownField => "не є знаноє поле";
+        public override string WrittenTwice => "є там два разы";
         public override string IsMissing => "ся десь стратило";
         public override string CannotBeEmpty => "не може быти пустоє";
         public override string MustBeInsidePack => "мусай быти містом усередині збіркы, як «mods/my-mod.jar»";
@@ -445,6 +451,9 @@ namespace lunch.Languages
 
         // Updating and repairing
 
+        public override string BlueprintGone =>
+            "Кресленя там уже неє. Позирай, ци є його папка вадь диск, та спробуй ищи раз.";
+
         public override string UpdateNotChecked(string name, string reason) =>
             $"Лунчір не годен быв позирати, ци є обнова для {name}, бо файлы кресленя ся не дают читати. Тисни "
                 + $"«{LookAgain}», обы спробовати ищи раз. Чом так: {reason}";
@@ -498,8 +507,8 @@ namespace lunch.Languages
         public override string UpdatedFiles(int added, int replaced, int removed) =>
             $"Файлы: додано {added}, замінено {replaced}, выметено {removed}.";
 
-        public override string SettingsKept(int count) =>
-            $"{(count == 1 ? "Єден файл настройок, што го міняли на сьому компутірови, лишив ся, як быв" : $"Файлы настройок, што їх міняли на сьому компутірови, лишили ся, як были: {count}")}.";
+        public override string SettingsKept(int count, string files) =>
+            $"{(count == 1 ? "Єден файл настройок, што го міняли на сьому компутірови, лишив ся, як быв" : $"Файлы настройок, што їх міняли на сьому компутірови, лишили ся, як были ({count})")}: {files}.";
 
         public override string WorldsCopied =>
             "Копії світув з-перед обновы суть у папці збіркы «backups». Лунчір їх нигда не выверже, та вымети їх "
@@ -733,6 +742,7 @@ namespace lunch.Languages
         public override string SaysWhoPlays => "каже, хто ся бавить вадь де";
         public override string OfTheLauncher => "належить лаунчерови";
         public override string OfTheSystem => "зробила система";
+        public override string OfGit => "зроблено про git";
         public override string ModSwitchedOff => "выключеный мод";
         public override string LinkToNothing => "посиланя на дашто, чого вже неє";
         public override string LinkInACircle => "посиланя на папку, у котруй само лежить";
@@ -745,5 +755,7 @@ namespace lunch.Languages
         public override string WindowsUserFolder => "папка хоснователя Windows";
 
         public override string OnLine(string what, int line) => $"{what} (рядок {line})";
+
+        public override string OnLines(string what, string lines) => $"{what} (рядкы {lines})";
     }
 }

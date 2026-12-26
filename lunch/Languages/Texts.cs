@@ -95,6 +95,11 @@ namespace lunch.Languages
         // The event log
 
         public virtual string LunchStarted => "lunch was started.";
+
+        public virtual string LunchCrashed(string details) =>
+            "lunch had to close because of a mistake in lunch itself. "
+                + $"Start it again, and send this event to someone who can help:\n{details}";
+
         public virtual string CopyAll => "Copy all";
         public virtual string Copied => "Copied";
         public virtual string Details => "Details";
@@ -220,6 +225,7 @@ namespace lunch.Languages
 
         public virtual string MustBeObject => "must be a JSON object";
         public virtual string UnknownField => "is not a known field";
+        public virtual string WrittenTwice => "is in there twice";
         public virtual string IsMissing => "is missing";
         public virtual string CannotBeEmpty => "can't be empty";
         public virtual string MustBeInsidePack => "must be a place inside the pack, such as \"mods/my-mod.jar\"";
@@ -484,6 +490,9 @@ namespace lunch.Languages
 
         // Updating and repairing
 
+        public virtual string BlueprintGone =>
+            "The blueprint isn't there anymore. Check that its folder or drive is connected, then look again.";
+
         public virtual string UpdateNotChecked(string name, string reason) =>
             $"lunch couldn't check if there is an update for {name}, because the blueprint's files can't be read. "
                 + $"Look again to retry. Reason: {reason}";
@@ -546,9 +555,9 @@ namespace lunch.Languages
         public virtual string UpdatedFiles(int added, int replaced, int removed) =>
             $"Files added: {added}, replaced: {replaced}, removed: {removed}.";
 
-        public virtual string SettingsKept(int count) => count == 1
-            ? "One settings file that was changed on this PC was kept."
-            : $"{count} settings files that were changed on this PC were kept.";
+        public virtual string SettingsKept(int count, string files) => count == 1
+            ? $"One settings file that was changed on this PC was kept: {files}."
+            : $"{count} settings files that were changed on this PC were kept: {files}.";
 
         public virtual string WorldsCopied =>
             "Copies of the worlds from before are in its folder \"backups\". lunch never deletes those, so do that "
@@ -800,6 +809,7 @@ namespace lunch.Languages
         public virtual string SaysWhoPlays => "says who plays, or where";
         public virtual string OfTheLauncher => "belongs to the launcher";
         public virtual string OfTheSystem => "made by the system";
+        public virtual string OfGit => "made for git";
         public virtual string ModSwitchedOff => "a mod that is switched off";
         public virtual string LinkToNothing => "a link to something that is gone";
         public virtual string LinkInACircle => "a link to a folder that it is in itself";
@@ -813,5 +823,7 @@ namespace lunch.Languages
 
         /// <param name="what">One of the last three above.</param>
         public virtual string OnLine(string what, int line) => $"{what} (line {line})";
+
+        public virtual string OnLines(string what, string lines) => $"{what} (lines {lines})";
     }
 }

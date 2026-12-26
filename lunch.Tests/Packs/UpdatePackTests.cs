@@ -441,6 +441,54 @@ namespace lunch.Tests.Packs
             Assert.Equal(EventLevel.Info, Assert.Single(reported).Level);
         }
 
+        [Fact]
+        public async Task Blueprint_that_is_gone_removes_nothing_from_the_pack()
+        {
+            await InstallAsync([("mods/a.jar", "1"), ("config/a", "1")]);
+            var before = Contents(lunchFolder);
+            BlueprintIs([("mods/a.jar", "2"), ("config/a", "2")]);
+            Directory.Delete(blueprintFolder, recursive: true);
+
+            await packs.UpdateAsync(blueprint!);
+
+            Assert.Equal(before, Contents(lunchFolder));
+            Assert.Contains("The blueprint isn't there anymore", Assert.Single(reported).Message);
+        }
+
+        [Fact]
+        public async Task Blueprint_that_is_gone_is_not_an_update()
+        {
+            await InstallAsync([("mods/a.jar", "1")]);
+            Directory.Delete(blueprintFolder, recursive: true);
+
+            await AssertUpToDateAsync();
+
+            Assert.Equal(EventLevel.Warning, Assert.Single(reported).Level);
+        }
+
+        [Fact]
+        public async Task Blueprint_that_is_gone_is_not_installed_without_its_files()
+        {
+            BlueprintIs([("mods/a.jar", "1")]);
+            Directory.Delete(blueprintFolder, recursive: true);
+
+            Assert.Null(await packs.InstallAsync(blueprint!));
+
+            Assert.Contains("The blueprint isn't there anymore", Assert.Single(reported).Message);
+        }
+
+        [Fact]
+        public async Task Settings_that_were_kept_are_named()
+        {
+            await InstallAsync([("config/a.toml", "1"), ("config/b.toml", "1")]);
+            Write("config/a.toml", "mine");
+            Write("config/b.toml", "mine");
+
+            await UpdateAsync([("config/a.toml", "2")]);
+
+            Assert.Contains("config/b.toml, config/a.toml", Assert.Single(reported).Message);
+        }
+
         private UsableBlueprint? blueprint;
 
         private InstalledPacks Packs(Action<string, string, bool>? moveFile = null, string? folder = null) =>
@@ -526,6 +574,8 @@ namespace lunch.Tests.Packs
         {
             if (Directory.Exists(blueprintFolder))
                 Directory.Delete(blueprintFolder, recursive: true);
+
+            FakeBlueprint.Folder(blueprintFolder);
 
             foreach (var (path, text) in bundled)
                 WriteTo(Path.Combine(blueprintFolder, "files", path), text);

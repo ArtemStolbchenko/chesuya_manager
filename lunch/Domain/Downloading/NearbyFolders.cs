@@ -62,7 +62,7 @@ namespace lunch.Models.Downloading
                 [
                     .. from source in Directory.GetDirectories(sources)
                        from copy in Directory.GetDirectories(source)
-                       select new NearbyFolder(Path.Combine(copy, FolderSource.BlueprintsFolderName), true),
+                       select new NearbyFolder(Path.Combine(GitSource.FilesOf(copy), FolderSource.BlueprintsFolderName), true),
                 ];
             }
             catch (DirectoryNotFoundException)
