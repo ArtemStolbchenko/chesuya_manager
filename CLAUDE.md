@@ -17,6 +17,8 @@ means. Work on one ticket at a time and update its status and checkboxes.
 - Build: `dotnet build lunch.sln`
 - Test: `dotnet test lunch.sln`
 - Run: `dotnet run --project lunch`
+- Test with the real servers: the same as Test, with `LUNCH_REAL_SERVERS=1` set. Downloads
+  a whole Minecraft and NeoForge, so it isn't part of CI. Outside Windows it needs `java`
 
 CI builds and tests Debug and Release on every pull request. If you can't build locally
 (no NuGet access), say so and rely on CI. Never report a build as passing
@@ -28,13 +30,22 @@ without having seen it pass.
 - `lunch/Domain/Events`: the event log. Report what lunch does and what goes wrong
   through `EventLog`, not the console
 - `lunch/Domain/Sources`: where blueprints come from. Each kind implements
-  `IBlueprintSource`, like `FolderSource`
-- `lunch/Domain/Packs`: the installed packs, and installing one from a blueprint
+  `IBlueprintSource`: `FolderSource`, and `GitSource` for a repo on GitHub
+- `lunch/Domain/Packs`: the installed packs, and installing one from a blueprint. For
+  updates, `UpdatePlan` decides what happens to each file, and `FileSwap` changes them all
+  at once or not at all. `InstalledPacks.Play.cs` starts a pack and waits for the game
 - `lunch/Domain/Downloading`: `Downloads` gets a file by its hash from a list of
-  places. Each kind of place has an `IPlaceHandler`, like `WebHandler`
-- `lunch/Domain/Internet`: `Network`, the only code that may open a connection. A
+  places, and does the time limits, retries and resuming. Each kind of place has an
+  `IPlaceHandler`, like `WebHandler`. `NearbyFiles` finds files already on this PC,
+  in the folders that `NearbyFolders` lists
+- `lunch/Domain/Games`: `GameFiles` prepares one exact Minecraft, with its libraries,
+  assets and Java for 64-bit Windows. The exact Java is chosen in `JavaLists`. Each kind of
+  loader has an `ILoaderInstaller`, like `NeoForge`, which runs the steps of an `InstallerJar`.
+  `StartCommand` is what Windows is asked to start
+- `lunch/Domain/Internet`: `Network`, the only code that may open a connection, and
+  `GitCopy`, the copy of a git repo that it fetches into. A
   test fails if other code uses `System.Net` or `LibGit2Sharp`
-- `lunch/Domain/Players`: what counts as a valid username
+- `lunch/Domain/Players`: what counts as a valid username, and the player id that belongs to it
 - `lunch/Persistence`: `Settings`, what lunch remembers between starts. To remember
   something new, add a property to `SettingsValues`
 - `lunch/ViewModels`, `lunch/Views`: UI

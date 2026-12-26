@@ -1,10 +1,12 @@
 using lunch.Models.Blueprints;
 using lunch.Models.Downloading;
 using lunch.Models.Events;
+using lunch.Models.Games;
 using lunch.Models.Packs;
 using lunch.Models.Sources;
 using lunch.Persistence;
 using lunch.Tests.Downloading;
+using lunch.Tests.Games;
 using lunch.ViewModels;
 using System;
 using System.Collections.Concurrent;
@@ -22,7 +24,12 @@ namespace lunch.Tests.ViewModels
         private readonly EventLog log;
         private readonly ConcurrentQueue<LogEvent> reported = [];
         private readonly FakeSource source = new();
+        private readonly FakeSource repo = new();
         private readonly FakePlaces places = new();
+        private readonly FakeMinecraft minecraft;
+        private readonly LockedVersion version;
+        private readonly TaskCompletionSource<StartCommand> started = new();
+        private readonly TaskCompletionSource<int> gameClosed = new();
         private Settings settings;
         private BlueprintListViewModel window;
 
@@ -30,6 +37,8 @@ namespace lunch.Tests.ViewModels
         {
             log = new EventLog(Path.Combine(root, "events.jsonl"));
             log.Reported += reported.Enqueue;
+            minecraft = new FakeMinecraft(places);
+            version = minecraft.Publish();
             (settings, window) = Start();
         }
 
@@ -41,13 +50,68 @@ namespace lunch.Tests.ViewModels
         }
 
         [Fact]
-        public async Task First_start_asks_for_a_folder()
+        public async Task First_start_shows_the_repo()
         {
+            repo.Answer = () => Task.FromResult(List(Usable("a")));
+
             await window.ListAsync();
 
             Assert.Null(window.Folder);
-            Assert.Contains("Choose the folder", window.Message);
+            Assert.Equal(GitSource.UsualAddress, window.Place);
+            Assert.Equal("a", Assert.Single(window.Blueprints).Id);
+            Assert.Null(window.Message);
             Assert.Empty(reported);
+        }
+
+        [Fact]
+        public async Task Empty_repo_says_so()
+        {
+            await window.ListAsync();
+
+            Assert.Contains($"no blueprints in {GitSource.UsualAddress} yet", window.Message);
+            Assert.Equal(EventLevel.Warning, Assert.Single(reported).Level);
+        }
+
+        [Fact]
+        public async Task Known_blueprints_are_shown_while_the_repo_is_checked()
+        {
+            var slow = new TaskCompletionSource<IReadOnlyList<ListedBlueprint>>();
+            var asked = new TaskCompletionSource();
+            repo.Known = new SourceListing(List(Usable("old")));
+            repo.Note = "Three days old.";
+            repo.Answer = () =>
+            {
+                asked.SetResult();
+                return slow.Task;
+            };
+
+            var listing = window.ListAsync();
+            await asked.Task;
+
+            Assert.True(Assert.Single(window.Blueprints, row => row.Id == "old").CanInstall);
+            Assert.Contains("Looking for changes", window.Note);
+            Assert.Null(window.Message);
+
+            slow.SetResult(List(Usable("new")));
+            await listing;
+
+            Assert.Equal("new", Assert.Single(window.Blueprints).Id);
+            Assert.Equal("Three days old.", window.Note);
+        }
+
+        [Fact]
+        public async Task Player_can_go_back_from_a_folder_to_the_repo()
+        {
+            repo.Answer = () => Task.FromResult(List(Usable("from-repo")));
+            source.Answer = () => Task.FromResult(List(Usable("from-folder")));
+
+            await window.ChooseAsync("/packs");
+            Assert.Equal("from-folder", Assert.Single(window.Blueprints).Id);
+            Assert.Equal("/packs", window.Place);
+
+            await window.UseRepoCommand.ExecuteAsync(null);
+            Assert.Equal("from-repo", Assert.Single(window.Blueprints).Id);
+            Assert.Null((await settings.ReadAsync()).BlueprintFolder);
         }
 
         [Fact]
@@ -190,6 +254,80 @@ namespace lunch.Tests.ViewModels
         }
 
         [Fact]
+        public async Task Changed_blueprint_offers_an_update_and_never_forces_it()
+        {
+            repo.Answer = () => Task.FromResult(List(Usable("a"), Usable("b")));
+            await window.ListAsync();
+            await window.InstallCommand.ExecuteAsync(window.Blueprints[0]);
+            Assert.Equal((true, false), (window.Blueprints[0].CanPlay, window.Blueprints[0].CanUpdate));
+
+            var file = Path.Combine(root, "source", "a", "files", "mods", "new.jar");
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, "abc");
+            await window.ListAsync();
+
+            Assert.Equal([true, false], window.Blueprints.Select(row => row.CanUpdate));
+            Assert.True(window.Blueprints[0].CanPlay);
+            var installed = Path.Combine(root, "packs", "a", "game", "mods", "new.jar");
+            Assert.False(File.Exists(installed));
+
+            await window.InstallCommand.ExecuteAsync(window.Blueprints[0]);
+
+            Assert.True(File.Exists(installed));
+            Assert.Equal((true, false), (window.Blueprints[0].CanPlay, window.Blueprints[0].CanUpdate));
+        }
+
+        [Fact]
+        public async Task Play_is_off_without_a_valid_username_and_during_the_game()
+        {
+            source.Answer = () => Task.FromResult(List(Usable("a"), Usable("b")));
+            await window.ChooseAsync("/packs");
+            await window.InstallCommand.ExecuteAsync(window.Blueprints[0]);
+            var row = window.Blueprints[0];
+            Assert.Equal([true, false], window.Blueprints.Select(r => r.CanPlay));
+            Assert.False(window.PlayCommand.CanExecute(row));
+
+            window.Username = "Notch";
+            Assert.True(window.PlayCommand.CanExecute(row));
+            window.Username = null;
+            Assert.False(window.PlayCommand.CanExecute(row));
+
+            window.Username = "Notch";
+            var playing = window.PlayCommand.ExecuteAsync(row);
+            Assert.Contains("Notch", (await started.Task).Arguments);
+            Assert.False(window.PlayCommand.CanExecute(row));
+
+            // Rows that are made again show it too.
+            await window.ListAsync();
+            row = window.Blueprints[0];
+            Assert.Equal((true, false, false), (row.IsPlaying, row.CanPlay, row.CanUpdate));
+            Assert.False(window.Blueprints[1].IsPlaying);
+
+            gameClosed.SetResult(0);
+            await playing;
+
+            Assert.Equal((false, true), (row.IsPlaying, row.CanPlay));
+            Assert.True(window.PlayCommand.CanExecute(row));
+        }
+
+        [Fact]
+        public async Task Pack_without_Minecraft_is_not_called_installed()
+        {
+            source.Answer = () => Task.FromResult(List(Usable("a")));
+            await window.ChooseAsync("/packs");
+            await window.InstallCommand.ExecuteAsync(window.Blueprints[0]);
+            var record = Path.Combine(root, "packs", "a", "pack.json");
+            File.WriteAllText(
+                record, File.ReadAllText(record).Replace("\"hasMinecraft\": true", "\"hasMinecraft\": false"));
+
+            await window.ListAsync();
+
+            var row = Assert.Single(window.Blueprints);
+            Assert.Equal((false, false), (row.IsInstalled, row.CanInstall));
+            Assert.Contains("without Minecraft", row.Problem);
+        }
+
+        [Fact]
         public async Task Progress_is_shown_until_the_install_is_done()
         {
             var usable = Usable("a");
@@ -228,13 +366,20 @@ namespace lunch.Tests.ViewModels
         private UsableBlueprint Usable(string id) => new(
             Path.Combine(root, "source", id),
             new Blueprint(
-                id, $"Pack {id}", "", new LockedVersion("1.20.1", new LockedFile("", [])), null, [], null));
+                id, $"Pack {id}", "", version, null, [], null));
 
         private (Settings, BlueprintListViewModel) Start()
         {
-            var started = new Settings(Path.Combine(root, "settings.json"), log);
-            var packs = new InstalledPacks(root, log, new Downloads([places], log));
-            return (started, new BlueprintListViewModel(source, packs, started, log));
+            var saved = new Settings(Path.Combine(root, "settings.json"), log);
+            var downloads = new Downloads([places], log, Path.Combine(root, "downloads"), FakePlaces.Quick);
+            var packs = new InstalledPacks(root, log, downloads, minecraft.Files(root, downloads, log), run: Run);
+            return (saved, new BlueprintListViewModel(source, repo, packs, saved, log));
+        }
+
+        private Task<int> Run(StartCommand command)
+        {
+            started.SetResult(command);
+            return gameClosed.Task;
         }
 
         private static IReadOnlyList<ListedBlueprint> List(params ListedBlueprint[] blueprints) => blueprints;
@@ -245,7 +390,13 @@ namespace lunch.Tests.ViewModels
 
             public bool NeedsInternet => false;
 
-            public Task<IReadOnlyList<ListedBlueprint>> ListAsync() => Answer();
+            public SourceListing? Known { get; set; }
+
+            public string? Note { get; set; }
+
+            public Task<SourceListing?> ListKnownAsync() => Task.FromResult(Known);
+
+            public async Task<SourceListing> ListAsync() => new(await Answer(), Note);
         }
     }
 }

@@ -1,5 +1,6 @@
 using lunch.Models.Downloading;
 using lunch.Models.Events;
+using lunch.Models.Games;
 using lunch.Models.Packs;
 using lunch.Models.Sources;
 using lunch.Persistence;
@@ -34,6 +35,7 @@ namespace lunch.Tests.ViewModels
             {
                 Assert.Equal("", window.Username);
                 Assert.Null(window.UsernameProblem);
+                Assert.Null(window.Blueprints.Username);
 
                 foreach (var typed in new[] { "A", "Al", "Ale", "AleX" })
                     window.Username = typed;
@@ -41,7 +43,11 @@ namespace lunch.Tests.ViewModels
                 Assert.Null(window.UsernameProblem);
             });
 
-            await RunAsync(window => Assert.Equal("AleX", window.Username));
+            await RunAsync(window =>
+            {
+                Assert.Equal("AleX", window.Username);
+                Assert.Equal("AleX", window.Blueprints.Username);
+            });
         }
 
         [Fact]
@@ -53,6 +59,7 @@ namespace lunch.Tests.ViewModels
             {
                 window.Username = "Alex!";
                 Assert.Contains("letters A to Z", window.UsernameProblem);
+                Assert.Null(window.Blueprints.Username);
             });
 
             await RunAsync(window =>
@@ -65,9 +72,16 @@ namespace lunch.Tests.ViewModels
         private async Task RunAsync(Action<MainWindowViewModel> use)
         {
             using var settings = new Settings(Path.Combine(root, "settings.json"), log);
+            var downloads = new Downloads([], log, root);
+            var packs = new InstalledPacks(root, log, downloads, new GameFiles(root, downloads, log, []));
             var window = new MainWindowViewModel(
                 new EventLogViewModel(log, action => action()),
-                new BlueprintListViewModel(new FolderSource(settings), new InstalledPacks(root, log, new Downloads([], log)), settings, log),
+                new BlueprintListViewModel(
+                    new FolderSource(settings),
+                    new FolderSource(settings),
+                    packs,
+                    settings,
+                    log),
                 settings);
             await window.LoadAsync();
             use(window);

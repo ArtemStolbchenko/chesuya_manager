@@ -1,6 +1,7 @@
 using lunch.Models.Blueprints;
 using lunch.Models.Downloading;
 using lunch.Models.Events;
+using lunch.Models.Games;
 using lunch.Models.Sources;
 using System;
 using System.Collections.Generic;
@@ -17,9 +18,12 @@ namespace lunch.Models.Packs
     /// The packs on this PC. Does its file work in the background, and reports what it did and
     /// what went wrong to the event log.
     /// </summary>
-    internal sealed class InstalledPacks
+    internal sealed partial class InstalledPacks
     {
         private const string LockExtension = ".lock";
+
+        // Which downloads an unfinished pack is waiting for. A finished pack doesn't need it.
+        private const string WantedFileName = "downloads.json";
 
         private static readonly JsonSerializerOptions JsonOptions = new()
         {
@@ -33,20 +37,36 @@ namespace lunch.Models.Packs
         private readonly string unfinishedFolder;
         private readonly EventLog eventLog;
         private readonly Downloads downloads;
+        private readonly GameFiles gameFiles;
         private readonly Func<string, Stream> createFile;
+        private readonly Action<string, string, bool> moveFile;
+        private readonly Func<StartCommand, Task<int>> run;
 
         /// <param name="lunchFolder">The folder that holds everything lunch keeps on this PC.</param>
         /// <param name="createFile">
         /// Replaces how the files that aren't downloaded are created, to test a full disk.
         /// </param>
+        /// <param name="moveFile">
+        /// Replaces how an update moves files, to test files in use and closing lunch halfway.
+        /// </param>
+        /// <param name="run">Replaces <see cref="StartCommand.RunAsync"/> in tests.</param>
         public InstalledPacks(
-            string lunchFolder, EventLog eventLog, Downloads downloads, Func<string, Stream>? createFile = null)
+            string lunchFolder,
+            EventLog eventLog,
+            Downloads downloads,
+            GameFiles gameFiles,
+            Func<string, Stream>? createFile = null,
+            Action<string, string, bool>? moveFile = null,
+            Func<StartCommand, Task<int>>? run = null)
         {
             packsFolder = Path.Combine(lunchFolder, "packs");
             unfinishedFolder = Path.Combine(lunchFolder, "unfinished");
             this.eventLog = eventLog;
             this.downloads = downloads;
+            this.gameFiles = gameFiles;
             this.createFile = createFile ?? CreateFile;
+            this.moveFile = moveFile ?? File.Move;
+            this.run = run ?? (command => command.RunAsync());
         }
 
         /// <summary>Every installed pack. Needs neither the source nor the internet.</summary>
@@ -88,17 +108,25 @@ namespace lunch.Models.Packs
             }
         }
 
-        private Pack? Read(string folder)
+        private Pack? Read(string folder) => RecoverUpdate(folder) ? ReadRecord(folder) : null;
+
+        private Pack? ReadRecord(string folder)
         {
             var path = Path.Combine(folder, Pack.RecordFileName);
 
             try
             {
-                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-                return new Pack(
+                using var stream = new FileStream(
+                    path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+                var pack = new Pack(
                     folder,
                     JsonSerializer.Deserialize<PackRecord>(stream, JsonOptions)
                         ?? throw new JsonException("The file is empty."));
+
+                if (pack.Problem is { } problem)
+                    eventLog.Warning(problem, pack: pack.Id, file: folder);
+
+                return pack;
             }
             catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
             {
@@ -140,6 +168,7 @@ namespace lunch.Models.Packs
             var folder = Path.Combine(packsFolder, listed.Id);
 
             RejectExisting(folder);
+            RejectUnknownGame(blueprint);
 
             // Other lunch windows leave the folder alone while the lock is held. Windows and
             // Linux both release it when lunch is closed or crashes.
@@ -157,26 +186,38 @@ namespace lunch.Models.Packs
                     "",
                     files);
                 RejectFilesUsedAsFolders(blueprint.Downloads, files);
-                await DownloadAsync(blueprint.Downloads, gameFolder, listed.Id, files, progress);
+
+                if (blueprint.Downloads.Count > 0)
+                {
+                    var wanted = Path.Combine(unfinished, WantedFileName);
+                    Save(FilesOf(blueprint.Downloads).ToList(), wanted);
+                    await DownloadAsync(blueprint.Downloads, gameFolder, listed.Id, progress);
+                    files.AddRange(FilesOf(blueprint.Downloads));
+                }
+
+                await PrepareGameAsync(
+                    blueprint, Path.Combine(unfinished, Pack.VersionsFolderName), listed.Id, progress);
 
                 var record = new PackRecord(
                     blueprint.Name,
-                    new PackVersion(blueprint.Minecraft.Version, blueprint.Minecraft.File.Sha1),
-                    blueprint.Loader is { } loader
-                        ? new PackLoader(loader.Type, loader.Version, loader.File.Sha1)
-                        : null,
+                    MinecraftOf(blueprint),
+                    LoaderOf(blueprint),
                     blueprint.MemoryMb,
-                    files);
+                    files,
+                    HasMinecraft: true,
+                    HasLoader: blueprint.Loader is not null);
                 Save(record, Path.Combine(unfinished, Pack.RecordFileName));
 
                 Directory.CreateDirectory(packsFolder);
                 MoveIntoPlace(unfinished, folder);
+                DeleteWantedList(folder);
                 return new Pack(folder, record);
             }
             finally
             {
-                // Does nothing after a successful move. What can't be deleted now is tried again
+                // Both do nothing after a successful move. What can't be deleted now is tried again
                 // at the next start.
+                KeepDownloads(unfinished);
                 TryDelete(unfinished);
             }
         }
@@ -259,33 +300,80 @@ namespace lunch.Models.Packs
             }
         }
 
-        private async Task DownloadAsync(
-            IReadOnlyList<Download> wanted,
-            string gameFolder,
-            string packId,
-            List<PackFile> files,
-            IProgress<InstallProgress>? progress)
+        private void RejectUnknownGame(Blueprint blueprint)
         {
-            for (var i = 0; i < wanted.Count; i++)
+            try
             {
-                var (path, file) = wanted[i];
-                progress?.Report(new InstallProgress(i, wanted.Count));
+                gameFiles.RejectUnknown(blueprint.Minecraft, blueprint.Loader);
+            }
+            catch (GameFilesException e)
+            {
+                throw new InstallFailedException(e.Message, cause: e);
+            }
+        }
+
+        private async Task PrepareGameAsync(
+            Blueprint blueprint, string folder, string packId, IProgress<InstallProgress>? progress)
+        {
+            try
+            {
+                await gameFiles.PrepareAsync(
+                    blueprint.Minecraft,
+                    folder,
+                    blueprint.Loader,
+                    packId,
+                    (finished, total) => progress?.Report(new InstallProgress(finished, total, IsMinecraft: true)));
+            }
+            catch (Exception e) when (e is GameFilesException or DownloadFailedException)
+            {
+                throw new InstallFailedException(e.Message, cause: e);
+            }
+        }
+
+        /// <summary>Fetches everything, or stops at the first failure and throws that.</summary>
+        private async Task DownloadAsync(
+            IReadOnlyList<Download> wanted, string gameFolder, string packId, IProgress<InstallProgress>? progress)
+        {
+            using var stop = new CancellationTokenSource();
+            var reporting = new Lock();
+            var finished = 0;
+            InstallFailedException? failure = null;
+
+            progress?.Report(new InstallProgress(0, wanted.Count));
+            await Task.WhenAll(wanted.Select(FetchAsync));
+
+            if (failure is not null)
+                throw failure;
+
+            async Task FetchAsync(Download download)
+            {
+                var (path, file) = download;
 
                 try
                 {
-                    await downloads.FetchAsync(file, Path.Combine(gameFolder, path), path, packId);
+                    await downloads.FetchAsync(file, Path.Combine(gameFolder, path), path, packId, stop.Token);
+
+                    lock (reporting)
+                        progress?.Report(new InstallProgress(++finished, wanted.Count));
+                }
+                catch (OperationCanceledException) when (stop.IsCancellationRequested)
+                {
+                    // Another file failed first.
                 }
                 catch (DownloadFailedException e)
                 {
-                    throw new InstallFailedException(e.Message, path, e);
+                    Stop(new InstallFailedException(e.Message, path, e));
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                 {
-                    throw CannotWrite(path, e);
+                    Stop(CannotWrite(path, e));
                 }
+            }
 
-                files.Add(new PackFile(path, file.Sha1));
-                progress?.Report(new InstallProgress(i + 1, wanted.Count));
+            void Stop(InstallFailedException reason)
+            {
+                Interlocked.CompareExchange(ref failure, reason, null);
+                stop.Cancel();
             }
         }
 
@@ -349,10 +437,10 @@ namespace lunch.Models.Packs
         private static Stream CreateFile(string path) =>
             new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 0);
 
-        private void Save(PackRecord record, string path)
+        private void Save<T>(T value, string path)
         {
             using var stream = createFile(path);
-            stream.Write(JsonSerializer.SerializeToUtf8Bytes(record, JsonOptions));
+            stream.Write(JsonSerializer.SerializeToUtf8Bytes(value, JsonOptions));
 
             if (stream is FileStream file)
                 file.Flush(flushToDisk: true);
@@ -382,6 +470,8 @@ namespace lunch.Models.Packs
 
         private void CleanUp()
         {
+            downloads.CleanUp();
+
             try
             {
                 var names = Directory.EnumerateFileSystemEntries(unfinishedFolder)
@@ -420,16 +510,54 @@ namespace lunch.Models.Packs
                 if (!Directory.Exists(unfinished))
                     return;
 
+                KeepDownloads(unfinished);
+
                 if (TryDelete(unfinished) is { } failure)
                     WarnAboutLeftovers(unfinished, failure);
                 else
-                    eventLog.Info("An install that wasn't finished last time was cleaned up.");
+                    eventLog.Info("An install or update that wasn't finished last time was cleaned up.");
+            }
+        }
+
+        private static void DeleteWantedList(string folder)
+        {
+            try
+            {
+                File.Delete(Path.Combine(folder, WantedFileName));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // The pack is complete, and nothing reads the list there.
+            }
+        }
+
+        /// <summary>
+        /// Saves the finished downloads of an install that failed or was cut off, so that the next
+        /// try doesn't fetch them again.
+        /// </summary>
+        private void KeepDownloads(string unfinished)
+        {
+            try
+            {
+                var wanted = JsonSerializer.Deserialize<List<PackFile>>(
+                    File.ReadAllBytes(Path.Combine(unfinished, WantedFileName)), JsonOptions);
+
+                foreach (var file in wanted ?? [])
+                {
+                    var path = Path.Combine(unfinished, Pack.GameFolderName, file.Path);
+                    if (File.Exists(path))
+                        downloads.Keep(path, file.Sha1);
+                }
+            }
+            catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
+            {
+                // There were no downloads, or they have to be fetched again.
             }
         }
 
         private void WarnAboutLeftovers(string path, Exception reason) =>
             eventLog.Warning(
-                "An install that wasn't finished couldn't be cleaned up. It only takes up space, and lunch tries "
+                "What is left of an install or update couldn't be cleaned up. It only takes up space, and lunch tries "
                     + $"again at the next start. Reason: {reason.Message}",
                 file: path);
 

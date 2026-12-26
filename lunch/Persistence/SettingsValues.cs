@@ -25,7 +25,16 @@ namespace lunch.Persistence
             }
         }
 
-        /// <summary>The folder that <c>FolderSource</c> lists, or null if none was chosen yet.</summary>
+        /// <summary>
+        /// The folder that <c>FolderSource</c> lists. Null means that the blueprints come from
+        /// <see cref="BlueprintRepo"/>.
+        /// </summary>
         public string? BlueprintFolder { get; init; }
+
+        /// <summary>
+        /// The address of the git repo that <c>GitSource</c> lists. Null means the usual one, so
+        /// that a newer lunch can bring a new address.
+        /// </summary>
+        public string? BlueprintRepo { get; init; }
     }
 }

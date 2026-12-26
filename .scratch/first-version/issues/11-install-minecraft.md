@@ -4,13 +4,13 @@
 
 **Blocked by:** 06 (Install mods from web addresses)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Tested at:** asking `GameFiles` to prepare a version in a folder, using a small made-up version
 
-- [ ] Every file is checked against a hash that follows from the blueprint: the blueprint locks Mojang's version file, and that file lists the rest.
-- [ ] Java comes from Mojang, in the version that this Minecraft asks for.
-- [ ] The pack has its own copy of the Minecraft jar. Libraries, assets and Java are shared between packs.
-- [ ] A failure leaves no half-prepared version behind.
-- [ ] The rest of lunch only knows "prepare this version in this folder".
-- [ ] A separate test, not part of the pull request checks, installs the real 1.20.1.
+- [x] Every file is checked against a hash that follows from the blueprint: the blueprint locks Mojang's version file, and that file lists the rest.
+- [x] Java comes from Mojang, in the version that this Minecraft asks for.
+- [x] The pack has its own copy of the Minecraft jar. Libraries, assets and Java are shared between packs.
+- [x] A failure leaves no half-prepared version behind.
+- [x] The rest of lunch only knows "prepare this version in this folder".
+- [x] A separate test, not part of the pull request checks, installs the real 1.20.1.

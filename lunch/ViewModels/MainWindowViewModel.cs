@@ -43,6 +43,7 @@ namespace lunch.ViewModels
         partial void OnUsernameChanged(string value)
         {
             UsernameProblem = UsernameRules.WhyRefused(value);
+            Blueprints.Username = UsernameProblem is null ? value : null;
 
             // Saves in the background, and reports to the event log if that fails.
             if (UsernameProblem is null)

@@ -11,7 +11,10 @@
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
                     <Button Content="Look again"
-                            Command="{Binding LookAgainCommand}"
+                            Command="{Binding LookAgainCommand}"/>
+                    <Button Content="Use GitHub"
+                            Command="{Binding UseRepoCommand}"
+                            ToolTip.Tip="{Binding Repo}"
                             IsVisible="{Binding Folder, Converter={x:Static ObjectConverters.IsNotNull}}"/>
                     <Button Content="Choose folder" Click="OnChooseClick"/>
                 </StackPanel>
@@ -19,9 +22,9 @@
             </DockPanel>
 
             <TextBlock DockPanel.Dock="Top"
-                       Text="{Binding Folder}"
-                       IsVisible="{Binding Folder, Converter={x:Static ObjectConverters.IsNotNull}}"
-                       ToolTip.Tip="{Binding Folder}"
+                       Text="{Binding Place}"
+                       IsVisible="{Binding Place, Converter={x:Static ObjectConverters.IsNotNull}}"
+                       ToolTip.Tip="{Binding Place}"
                        TextTrimming="CharacterEllipsis"
                        Opacity="0.7"
                        Margin="0,0,0,8"/>
@@ -31,16 +34,29 @@
                        IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}"
                        TextWrapping="Wrap"/>
 
+            <TextBlock DockPanel.Dock="Top"
+                       Text="{Binding Note}"
+                       IsVisible="{Binding Note, Converter={x:Static ObjectConverters.IsNotNull}}"
+                       TextWrapping="Wrap"
+                       Opacity="0.7"/>
+
             <ScrollViewer>
                 <ItemsControl ItemsSource="{Binding Blueprints}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="vm:BlueprintRowViewModel">
                             <DockPanel Margin="0,6">
-                                <Panel DockPanel.Dock="Right" Margin="12,0,0,0">
+                                <StackPanel DockPanel.Dock="Right"
+                                            Orientation="Horizontal"
+                                            Spacing="8"
+                                            Margin="12,0,0,0">
                                     <Button Content="Install"
                                             Command="{Binding $parent[UserControl].((vm:BlueprintListViewModel)DataContext).InstallCommand}"
                                             CommandParameter="{Binding}"
                                             IsVisible="{Binding CanInstall}"/>
+                                    <Button Content="Update"
+                                            Command="{Binding $parent[UserControl].((vm:BlueprintListViewModel)DataContext).InstallCommand}"
+                                            CommandParameter="{Binding}"
+                                            IsVisible="{Binding CanUpdate}"/>
                                     <StackPanel IsVisible="{Binding IsInstalling}"
                                                 VerticalAlignment="Center"
                                                 Spacing="4">
@@ -49,11 +65,15 @@
                                                      Maximum="{Binding Progress.Total, FallbackValue=1}"
                                                      Value="{Binding Progress.Finished, FallbackValue=0}"/>
                                     </StackPanel>
-                                    <TextBlock Text="Installed"
-                                               IsVisible="{Binding IsInstalled}"
+                                    <Button Content="Play"
+                                            Command="{Binding $parent[UserControl].((vm:BlueprintListViewModel)DataContext).PlayCommand}"
+                                            CommandParameter="{Binding}"
+                                            IsVisible="{Binding CanPlay}"/>
+                                    <TextBlock Text="Playing"
+                                               IsVisible="{Binding IsPlaying}"
                                                VerticalAlignment="Center"
                                                Opacity="0.7"/>
-                                </Panel>
+                                </StackPanel>
                                 <StackPanel>
                                     <TextBlock Text="{Binding Name}" FontWeight="Bold" TextWrapping="Wrap"/>
                                     <TextBlock Text="{Binding Description}"

@@ -12,12 +12,23 @@ namespace lunch.ViewModels
     {
         /// <summary>Null if it isn't installed.</summary>
         [ObservableProperty]
-        [NotifyPropertyChangedFor(nameof(Name), nameof(IsInstalled), nameof(CanInstall))]
+        [NotifyPropertyChangedFor(nameof(Name), nameof(Problem), nameof(IsInstalled), nameof(CanInstall))]
+        [NotifyPropertyChangedFor(nameof(CanUpdate), nameof(CanPlay), nameof(InstallingText))]
         private Pack? pack;
 
+        /// <summary>Also true while it is being updated.</summary>
         [ObservableProperty]
-        [NotifyPropertyChangedFor(nameof(CanInstall))]
+        [NotifyPropertyChangedFor(nameof(CanInstall), nameof(CanUpdate), nameof(CanPlay))]
         private bool isInstalling;
+
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(CanUpdate), nameof(CanPlay))]
+        private bool isPlaying;
+
+        /// <summary>Whether the blueprint changed since the pack was installed or updated.</summary>
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(CanUpdate))]
+        private bool hasUpdate;
 
         /// <summary>Null if nothing is being downloaded.</summary>
         [ObservableProperty]
@@ -33,15 +44,26 @@ namespace lunch.ViewModels
 
         public string? Description => Usable?.Blueprint.Description;
 
-        /// <summary>Why the blueprint can't be used, or null if there is nothing to say.</summary>
-        public string? Problem => (listed as BrokenBlueprint)?.Problem;
+        /// <summary>Why the pack or the blueprint can't be used, or null if there is nothing to say.</summary>
+        public string? Problem => Pack?.Problem ?? (listed as BrokenBlueprint)?.Problem;
 
-        public bool IsInstalled => Pack is not null;
+        /// <summary>False for a pack that is there, but can't be played.</summary>
+        public bool IsInstalled => Pack is { Problem: null };
 
-        public string InstallingText => Progress is { } p
-            ? $"Installing, {p.Finished} of {p.Total} files downloaded"
-            : "Installing...";
+        public string InstallingText => Progress switch
+        {
+            { IsMinecraft: true } p => $"Getting Minecraft, {p.Finished} of {p.Total} files ready",
+            { } p => $"{Doing}, {p.Finished} of {p.Total} files downloaded",
+            null => $"{Doing}...",
+        };
 
-        public bool CanInstall => Usable is not null && !IsInstalled && !IsInstalling;
+        public bool CanInstall => Usable is not null && Pack is null && !IsInstalling;
+
+        public bool CanUpdate => Usable is not null && IsInstalled && HasUpdate && !IsInstalling && !IsPlaying;
+
+        /// <summary>Also with an update waiting, because those are never forced.</summary>
+        public bool CanPlay => IsInstalled && !IsInstalling && !IsPlaying;
+
+        private string Doing => IsInstalled ? "Updating" : "Installing";
     }
 }

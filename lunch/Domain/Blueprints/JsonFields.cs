@@ -40,6 +40,56 @@ namespace lunch.Models.Blueprints
 
         public IReadOnlyList<JsonFields> RequiredList(string name) => OptionalList(name) ?? throw Missing(name);
 
+        /// <summary>A place inside a folder that can't point anywhere else, with / between folders.</summary>
+        public string RequiredPath(string name)
+        {
+            var path = RequiredText(name);
+
+            return IsSafePath(path)
+                ? path
+                : throw Invalid(name, "must be a place inside the pack, such as \"mods/my-mod.jar\"");
+        }
+
+        /// <summary>
+        /// Versions and loader types become folder names, so they must not be able to
+        /// point anywhere else.
+        /// </summary>
+        public string RequiredFolderName(string name)
+        {
+            var text = RequiredText(name);
+
+            return IsSafeOnWindows(text) ? text : throw Invalid(name, "can't be used as a folder name");
+        }
+
+        public Uri RequiredUrl(string name)
+        {
+            return Uri.TryCreate(RequiredText(name), UriKind.Absolute, out var url)
+                && url.Scheme == Uri.UriSchemeHttps
+                    ? url
+                    : throw Invalid(name, "must be an https address");
+        }
+
+        /// <summary>In lower case.</summary>
+        public string RequiredSha1(string name)
+        {
+            var sha1 = RequiredText(name);
+
+            return sha1.Length == 40 && sha1.All(char.IsAsciiHexDigit)
+                ? sha1.ToLowerInvariant()
+                : throw Invalid(name, "must be 40 characters, using only 0-9 and a-f");
+        }
+
+        /// <summary>For objects whose field names are data, such as a list of files by path.</summary>
+        public IReadOnlyList<(string Name, JsonFields Fields)> AllObjects() =>
+            element.EnumerateObject().Select(p => (p.Name, new JsonFields(p.Value, FullName(p.Name)))).ToList();
+
+        /// <summary>Like <see cref="AllObjects"/>, for when every value is a text.</summary>
+        public IReadOnlyList<(string Name, string Text)> AllTexts() =>
+            element.EnumerateObject().Select(p => (p.Name, RequiredText(p.Name))).ToList();
+
+        public static bool IsSafePath(string path) =>
+            path.Split('/').All(name => name.Length > 0 && IsSafeOnWindows(name));
+
         public string? OptionalText(string name)
         {
             if (Find(name) is not { } value)
@@ -81,6 +131,37 @@ namespace lunch.Models.Blueprints
                 : throw Invalid(name, "must be a list");
         }
 
+        /// <summary>For lists in which some items are a text and others an object.</summary>
+        public IReadOnlyList<(string? Text, JsonFields? Fields)> RequiredMixedList(string name)
+        {
+            var value = Find(name) ?? throw Missing(name);
+
+            return value.ValueKind == JsonValueKind.Array
+                ? value.EnumerateArray()
+                    .Select((item, i) => item.ValueKind == JsonValueKind.String
+                        ? (item.GetString(), (JsonFields?)null)
+                        : (null, new JsonFields(item, $"{FullName(name)}[{i}]")))
+                    .ToList()
+                : throw Invalid(name, "must be a list");
+        }
+
+        /// <summary>One text, or a list of them.</summary>
+        public IReadOnlyList<string> RequiredTexts(string name)
+        {
+            var value = Find(name) ?? throw Missing(name);
+
+            if (value.ValueKind == JsonValueKind.String)
+                return [value.GetString()!];
+
+            return value.ValueKind == JsonValueKind.Array
+                && value.EnumerateArray().All(item => item.ValueKind == JsonValueKind.String)
+                    ? value.EnumerateArray().Select(item => item.GetString()!).ToList()
+                    : throw Invalid(name, "must be text or a list of texts");
+        }
+
+        /// <summary>One text, or a list of them.</summary>
+        public IReadOnlyList<string>? OptionalTexts(string name) => Find(name) is null ? null : RequiredTexts(name);
+
         /// <summary>Without this, a typo such as "loadr" would silently remove the loader.</summary>
         public void RejectUnknown(params string[] known)
         {
@@ -94,6 +175,24 @@ namespace lunch.Models.Blueprints
         }
 
         public FormatException Invalid(string name, string problem) => new($"\"{FullName(name)}\" {problem}.");
+
+        // Not Path.GetInvalidFileNameChars(), which gives a different answer on Linux,
+        // where the tests run.
+        private static bool IsSafeOnWindows(string name)
+        {
+            string[] reserved =
+            [
+                "CON", "PRN", "AUX", "NUL",
+                "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+                "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+            ];
+
+            return !name.Any(c => char.IsControl(c) || "<>:\"/\\|?*".Contains(c))
+                && !name.StartsWith(' ')
+                && !name.EndsWith(' ')
+                && !name.EndsWith('.')
+                && !reserved.Contains(name.Split('.')[0].TrimEnd(), StringComparer.OrdinalIgnoreCase);
+        }
 
         private FormatException Missing(string name) => Invalid(name, "is missing");
 
