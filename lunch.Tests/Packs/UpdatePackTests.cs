@@ -209,34 +209,6 @@ namespace lunch.Tests.Packs
                 reported.Where(e => e.Level == EventLevel.Warning).Select(e => e.File).Order());
         }
 
-        [Theory]
-        [InlineData("1.20.2", "1.2.3", "Minecraft 1.20.1 with neoforge 1.2.3 to Minecraft 1.20.2")]
-        [InlineData("1.20.1", "1.2.4", "to Minecraft 1.20.1 with neoforge 1.2.4")]
-        [InlineData("1.20.1", null, "without a loader")]
-        public async Task Update_that_needs_another_minecraft_or_loader_is_refused(
-            string minecraft, string? loader, string reason)
-        {
-            await InstallAsync([("mods/a", "1")]);
-            var blueprint = BlueprintIs([("mods/a", "2")]);
-            blueprint = blueprint with
-            {
-                Blueprint = blueprint.Blueprint with
-                {
-                    Minecraft = blueprint.Blueprint.Minecraft with { Version = minecraft },
-                    Loader = loader is null ? null : blueprint.Blueprint.Loader! with { Version = loader },
-                },
-            };
-            var before = Everything(lunchFolder);
-            var pack = Assert.Single(await packs.ListAsync());
-            Assert.True(await packs.HasUpdateAsync(blueprint, pack));
-
-            Assert.NotNull(await packs.UpdateAsync(blueprint));
-
-            Assert.Contains(reason, Assert.Single(reported).Message);
-            Assert.Equal(EventLevel.Problem, reported.Single().Level);
-            Assert.Equal(before, Everything(lunchFolder));
-        }
-
         [Fact]
         public async Task Name_and_memory_are_updated_too()
         {

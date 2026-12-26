@@ -78,7 +78,7 @@ namespace lunch.Tests.Packs
                     "versions/libraries/net/neoforged/forge/1.20.1-1.2.3/forge-1.20.1-1.2.3-client.jar",
                     "versions/libraries/net/neoforged/forge/1.20.1-1.2.3/forge-1.20.1-1.2.3-universal.jar",
                     "versions/libraries/org/loader/boot/2/boot-2.jar",
-                    "versions/loader/installer.jar",
+                    "versions/loader/installer.jar", "versions/loader/made.json",
                 ],
                 FilesIn(pack.Folder));
             Assert.Equal("abc", File.ReadAllText(Path.Combine(pack.GameFolder, "mods", "a.jar")));

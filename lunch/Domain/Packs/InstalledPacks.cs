@@ -47,7 +47,7 @@ namespace lunch.Models.Packs
         /// Replaces how the files that aren't downloaded are created, to test a full disk.
         /// </param>
         /// <param name="moveFile">
-        /// Replaces how an update moves files, to test files in use and closing lunch halfway.
+        /// Replaces <see cref="FileSwap.Move"/>, to test files in use and closing lunch halfway.
         /// </param>
         /// <param name="run">Replaces <see cref="StartCommand.RunAsync"/> in tests.</param>
         public InstalledPacks(
@@ -65,7 +65,7 @@ namespace lunch.Models.Packs
             this.downloads = downloads;
             this.gameFiles = gameFiles;
             this.createFile = createFile ?? CreateFile;
-            this.moveFile = moveFile ?? File.Move;
+            this.moveFile = moveFile ?? FileSwap.Move;
             this.run = run ?? (command => command.RunAsync());
         }
 
@@ -195,8 +195,13 @@ namespace lunch.Models.Packs
                     files.AddRange(FilesOf(blueprint.Downloads));
                 }
 
-                await PrepareGameAsync(
-                    blueprint, Path.Combine(unfinished, Pack.VersionsFolderName), listed.Id, progress);
+                var java = await PrepareGameAsync(
+                    blueprint.Minecraft,
+                    blueprint.Loader,
+                    null,
+                    Path.Combine(unfinished, Pack.VersionsFolderName),
+                    listed.Id,
+                    progress);
 
                 var record = new PackRecord(
                     blueprint.Name,
@@ -205,7 +210,9 @@ namespace lunch.Models.Packs
                     blueprint.MemoryMb,
                     files,
                     HasMinecraft: true,
-                    HasLoader: blueprint.Loader is not null);
+                    HasLoader: blueprint.Loader is not null,
+                    Java: java.Sha1,
+                    Places: PlacesOf(blueprint, java));
                 Save(record, Path.Combine(unfinished, Pack.RecordFileName));
 
                 Directory.CreateDirectory(packsFolder);
@@ -312,17 +319,24 @@ namespace lunch.Models.Packs
             }
         }
 
-        private async Task PrepareGameAsync(
-            Blueprint blueprint, string folder, string packId, IProgress<InstallProgress>? progress)
+        /// <param name="java">See <see cref="GameFiles.PrepareAsync"/>.</param>
+        private async Task<LockedFile> PrepareGameAsync(
+            LockedVersion minecraft,
+            LoaderVersion? loader,
+            LockedFile? java,
+            string folder,
+            string packId,
+            IProgress<InstallProgress>? progress)
         {
             try
             {
-                await gameFiles.PrepareAsync(
-                    blueprint.Minecraft,
+                return await gameFiles.PrepareAsync(
+                    minecraft,
                     folder,
-                    blueprint.Loader,
+                    loader,
                     packId,
-                    (finished, total) => progress?.Report(new InstallProgress(finished, total, IsMinecraft: true)));
+                    (finished, total) => progress?.Report(new InstallProgress(finished, total, IsMinecraft: true)),
+                    java);
             }
             catch (Exception e) when (e is GameFilesException or DownloadFailedException)
             {

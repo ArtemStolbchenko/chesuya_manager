@@ -24,10 +24,19 @@ namespace lunch.ViewModels
     {
         private int latestListing;
         private string? installingId;
+        private bool isRepairing;
         private string? playingId;
         private InstallProgress? installProgress;
         private int finishedInstalls;
         private IReadOnlyList<Pack> installed = [];
+
+        // What was found when Play was pressed, by the id of the pack.
+        private readonly Dictionary<string, PackDamage> damages = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Whether a pack is being installed, updated or repaired.</summary>
+        [ObservableProperty]
+        [NotifyCanExecuteChangedFor(nameof(InstallCommand), nameof(RepairCommand))]
+        private bool isChanging;
 
         /// <summary>The folder the player chose. Null means that the blueprints come from the repo.</summary>
         [ObservableProperty]
@@ -78,22 +87,61 @@ namespace lunch.ViewModels
 
         /// <summary>
         /// Installs a blueprint, or updates the pack if it is installed already. One at a time: all
-        /// Install and Update buttons are off until it is done.
+        /// Install, Update and Repair buttons are off until it is done.
         /// </summary>
-        [RelayCommand]
+        [RelayCommand(CanExecute = nameof(IsNotChanging))]
         private async Task Install(BlueprintRowViewModel row)
         {
             if (!row.CanInstall && !row.CanUpdate)
                 return;
 
+            var before = row.Pack;
+            await ChangeAsync(row, async progress =>
+            {
+                var pack = before is not null
+                    ? await packs.UpdateAsync(row.Usable!, progress)
+                    : await packs.InstallAsync(row.Usable!, progress);
+
+                // Playing finds out again if there is still something wrong.
+                if (pack?.Record != before?.Record)
+                    damages.Remove(row.Id);
+
+                return pack;
+            });
+        }
+
+        /// <summary>Brings back missing and damaged files, without changing any version.</summary>
+        [RelayCommand(CanExecute = nameof(IsNotChanging))]
+        private async Task Repair(BlueprintRowViewModel row)
+        {
+            if (!row.CanRepair)
+                return;
+
+            isRepairing = true;
+            await ChangeAsync(row, async progress =>
+            {
+                var (pack, isWhole) = await packs.RepairAsync(row.Pack!, row.Usable, progress);
+
+                if (isWhole)
+                    damages.Remove(row.Id);
+
+                isRepairing = false;
+                return pack;
+            });
+        }
+
+        private bool IsNotChanging() => !IsChanging;
+
+        private async Task ChangeAsync(
+            BlueprintRowViewModel row, Func<IProgress<InstallProgress>, Task<Pack?>> change)
+        {
+            IsChanging = true;
             installingId = row.Id;
+            row.IsRepairing = isRepairing;
             row.IsInstalling = true;
 
             // Progress brings every report back to the UI thread.
-            var progress = new Progress<InstallProgress>(ShowProgress);
-            var pack = row.IsInstalled
-                ? await packs.UpdateAsync(row.Usable!, progress)
-                : await packs.InstallAsync(row.Usable!, progress);
+            var pack = await change(new Progress<InstallProgress>(ShowProgress));
 
             installingId = null;
             installProgress = null;
@@ -108,9 +156,13 @@ namespace lunch.ViewModels
             foreach (var current in Blueprints.Where(b => HasId(b, row.Id)))
             {
                 current.IsInstalling = false;
+                current.IsRepairing = false;
                 current.Progress = null;
                 current.Pack = pack;
+                current.Damage = damages.GetValueOrDefault(current.Id);
             }
+
+            IsChanging = false;
 
             await FindUpdatesAsync();
         }
@@ -125,13 +177,18 @@ namespace lunch.ViewModels
             playingId = row.Id;
             row.IsPlaying = true;
 
-            await packs.PlayAsync(row.Pack!, name);
+            // Once the player knows about missing mods, the button says "Play anyway".
+            if (await packs.PlayAsync(row.Pack!, name, evenIfDamaged: row.Damage is not null) is { } damage)
+                damages[row.Id] = damage;
 
             playingId = null;
 
             // The list may have been made again in the meantime.
             foreach (var current in Blueprints)
+            {
                 current.IsPlaying = false;
+                current.Damage = damages.GetValueOrDefault(current.Id);
+            }
         }
 
         private bool HasUsername() => Username is not null;
@@ -274,12 +331,16 @@ namespace lunch.ViewModels
 
             foreach (var row in rows.Where(r => HasId(r, installingId)))
             {
+                row.IsRepairing = isRepairing;
                 row.IsInstalling = true;
                 row.Progress = installProgress;
             }
 
             foreach (var row in rows)
+            {
                 row.IsPlaying = HasId(row, playingId);
+                row.Damage = damages.GetValueOrDefault(row.Id);
+            }
 
             return rows;
         }

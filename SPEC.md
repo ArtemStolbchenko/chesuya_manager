@@ -269,7 +269,8 @@ importing, exporting to a folder, and installing from a full copy.
     versions\         this pack's Minecraft jar and loader
     update.lock       held by lunch while the pack is being updated or played
     game\             mods, config, worlds and everything else
-    update\           only during an update: the old files, to put back if it fails
+    backups\          copies of the worlds, from before an update to another Minecraft or loader
+    update\           only during an update or repair: the old files, to put back if it fails
 ```
 
 lunch never writes to `.minecraft` or to XMCL's folders.

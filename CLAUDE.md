@@ -33,7 +33,9 @@ without having seen it pass.
   `IBlueprintSource`: `FolderSource`, and `GitSource` for a repo on GitHub
 - `lunch/Domain/Packs`: the installed packs, and installing one from a blueprint. For
   updates, `UpdatePlan` decides what happens to each file, and `FileSwap` changes them all
-  at once or not at all. `InstalledPacks.Play.cs` starts a pack and waits for the game
+  at once or not at all. `InstalledPacks.Play.cs` checks a pack's files,
+  starts it and waits for the game. `InstalledPacks.Repair.cs` brings back missing and damaged
+  files, and copies the worlds before an update changes Minecraft or the loader
 - `lunch/Domain/Downloading`: `Downloads` gets a file by its hash from a list of
   places, and does the time limits, retries and resuming. Each kind of place has an
   `IPlaceHandler`, like `WebHandler`. `NearbyFiles` finds files already on this PC,

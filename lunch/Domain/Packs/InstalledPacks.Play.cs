@@ -2,6 +2,7 @@ using lunch.Models.Games;
 using System;
 using System.ComponentModel;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -18,9 +19,12 @@ namespace lunch.Models.Packs
         /// If it can't be started or stops with an error, that is reported.
         /// </summary>
         /// <param name="username">Has to be valid.</param>
-        public Task PlayAsync(Pack pack, string username) => Task.Run(() => TryPlayAsync(pack.Folder, username));
+        /// <param name="evenIfDamaged">Starts it although mods are missing or damaged, but not without the game.</param>
+        /// <returns>Why it wasn't started, if <see cref="RepairAsync"/> can solve that. Otherwise null.</returns>
+        public Task<PackDamage?> PlayAsync(Pack pack, string username, bool evenIfDamaged = false) =>
+            Task.Run(() => TryPlayAsync(pack.Folder, username, evenIfDamaged));
 
-        private async Task TryPlayAsync(string folder, string username)
+        private async Task<PackDamage?> TryPlayAsync(string folder, string username, bool evenIfDamaged)
         {
             var id = Path.GetFileName(folder);
             FileStream inUse;
@@ -34,25 +38,29 @@ namespace lunch.Models.Packs
             {
                 eventLog.Problem(
                     "The pack wasn't started, because its folder can't be used. Check that it isn't being played or "
-                        + $"updated in another lunch window, and try again. Reason: {e.Message}",
+                        + $"changed in another lunch window, and try again. Reason: {e.Message}",
                     pack: id);
-                return;
+                return null;
             }
 
             using (inUse)
             {
                 // Another window may have changed it since it was listed.
                 if (!FinishUpdate(folder) || ReadRecord(folder) is not { Problem: null } pack)
-                    return;
+                    return null;
 
                 if (IsGameRunning(pack))
                 {
                     eventLog.Problem($"{pack.Record.Name} wasn't started. {StillRunning}", pack: id);
-                    return;
+                    return null;
                 }
 
-                if (await CommandForAsync(pack, username) is { } command)
+                var (command, damage) = await CommandForAsync(pack, username, evenIfDamaged);
+
+                if (command is not null)
                     await RunAsync(pack, command);
+
+                return damage;
             }
         }
 
@@ -93,23 +101,27 @@ namespace lunch.Models.Packs
 
         private static string GameLogOf(Pack pack) => Path.Combine(pack.GameFolder, "logs", "latest.log");
 
-        /// <summary>Null if the pack can't be started, after reporting why.</summary>
-        private async Task<StartCommand?> CommandForAsync(Pack pack, string username)
+        /// <summary>No command if the pack can't be started, after reporting why.</summary>
+        private async Task<(StartCommand? Command, PackDamage? Damage)> CommandForAsync(
+            Pack pack, string username, bool evenIfDamaged)
         {
             var record = pack.Record;
 
             try
             {
-                if (!Directory.Exists(pack.GameFolder))
-                    throw new GameFilesException($"Its game folder is missing: \"{pack.GameFolder}\".");
+                if (await FindDamageAsync(pack) is { } damage && !(evenIfDamaged && damage.CanPlayAnyway))
+                {
+                    ReportDamage(pack, damage);
+                    return (null, damage);
+                }
 
                 var game = await gameFiles.FindAsync(
                     record.Minecraft.Version,
                     record.Minecraft.Sha1,
                     pack.VersionsFolder,
-                    record.Loader is { } loader ? (loader.Type, loader.Version, loader.Sha1) : null);
+                    IdOf(record.Loader));
                 Directory.CreateDirectory(game.NativesFolder);
-                return StartCommand.For(game, pack.GameFolder, record.MemoryMb, username);
+                return (StartCommand.For(game, pack.GameFolder, record.MemoryMb, username), null);
             }
             catch (Exception e) when (e is GameFilesException or IOException or UnauthorizedAccessException)
             {
@@ -119,7 +131,7 @@ namespace lunch.Models.Packs
                         + "moved, under \"game\\saves\".",
                     pack: pack.Id,
                     file: pack.Folder);
-                return null;
+                return (null, null);
             }
         }
 

@@ -77,9 +77,11 @@ namespace lunch.Tests.Games
                     [new WebPlace(new Uri($"https://maven.neoforged.net/releases/{installer}"))]));
             var gameFiles = new GameFiles(root, downloads, log, [neoForge]);
 
-            await gameFiles.PrepareAsync(Minecraft, folder, loader);
+            var java = await gameFiles.PrepareAsync(Minecraft, folder, loader);
 
             Assert.Empty(reported);
+            Assert.Empty(await gameFiles.CheckAsync(
+                Minecraft.Version, VersionSha1, folder, (loader.Type, version, loader.File.Sha1), java.Sha1));
             var game = await gameFiles.FindAsync(
                 Minecraft.Version, VersionSha1, folder, (loader.Type, version, loader.File.Sha1));
             Assert.Equal("cpw.mods.bootstraplauncher.BootstrapLauncher", game.MainClass);

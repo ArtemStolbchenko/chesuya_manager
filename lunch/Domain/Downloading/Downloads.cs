@@ -240,6 +240,13 @@ namespace lunch.Models.Downloading
                 failures.Add($"- {place.Description}: {failure}");
             }
 
+            if (file.From.Count == 0)
+            {
+                throw new DownloadFailedException(string.Join('\n', failures.Prepend(
+                    $"{name} came with the blueprint and can't be downloaded, and there is no good copy of it on this "
+                        + "PC. If the blueprint has changed, update the pack instead.")));
+            }
+
             throw new DownloadFailedException(
                 (noInternet
                     ? $"{name} can't be downloaded, because there is no internet. Connect and try again."

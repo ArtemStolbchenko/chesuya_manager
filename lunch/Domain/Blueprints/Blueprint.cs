@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 
 namespace lunch.Models.Blueprints
 {
@@ -29,18 +30,23 @@ namespace lunch.Models.Blueprints
     internal sealed record Download(string Path, LockedFile File);
 
     /// <summary>One exact file, whichever place it comes from.</summary>
-    /// <param name="From">Never empty. In the order in which the places should be tried.</param>
+    /// <param name="From">Never empty in a blueprint. In the order in which the places should be tried.</param>
     internal sealed record LockedFile(string Sha1, IReadOnlyList<Place> From);
 
+    /// <remarks>Packs save their places in pack.json, so each kind needs a name there that never changes.</remarks>
+    [JsonDerivedType(typeof(WebPlace), "web")]
+    [JsonDerivedType(typeof(UnknownPlace), "unknown")]
     internal abstract record Place
     {
         /// <summary>What to call it in messages to the player.</summary>
+        [JsonIgnore]
         public abstract string Description { get; }
     }
 
     /// <summary>A plain web address, always https.</summary>
     internal sealed record WebPlace(Uri Url) : Place
     {
+        [JsonIgnore]
         public override string Description => Url.AbsoluteUri;
     }
 
@@ -50,6 +56,7 @@ namespace lunch.Models.Blueprints
     /// </summary>
     internal sealed record UnknownPlace(string Type) : Place
     {
+        [JsonIgnore]
         public override string Description => $"\"{Type}\"";
     }
 }
