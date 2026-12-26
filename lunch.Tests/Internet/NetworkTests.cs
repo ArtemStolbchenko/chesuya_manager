@@ -1,18 +1,50 @@
-using lunch.Models.Internet;
 using System;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using System.Net.Security;
 using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
+using lunch.Models.Internet;
 
 namespace lunch.Tests.Internet
 {
     public class NetworkTests
     {
         private static readonly Uri Address = new("https://test/a.jar");
+
+        [Fact]
+        public async Task Failed_secure_connection_says_what_is_wrong()
+        {
+            using var key = RSA.Create(2048);
+            var request = new CertificateRequest(
+                "CN=localhost", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            using var expired = request.CreateSelfSigned(
+                DateTimeOffset.UtcNow.AddYears(-2), DateTimeOffset.UtcNow.AddYears(-1));
+
+            // Windows can't use the key of a certificate that was never saved.
+            using var certificate = X509CertificateLoader.LoadPkcs12(expired.Export(X509ContentType.Pfx), null);
+            using var server = new TcpListener(IPAddress.Loopback, 0);
+            server.Start();
+            _ = Task.Run(async () =>
+            {
+                using var client = await server.AcceptTcpClientAsync();
+                await using var secure = new SslStream(client.GetStream());
+                await secure.AuthenticateAsServerAsync(certificate);
+            });
+            using var network = new Network(
+                new SocketsHttpHandler { UseProxy = false }, () => Task.FromResult(true));
+
+            var failure = await Assert.ThrowsAsync<NetworkException>(
+                () => network.OpenAsync(new Uri($"https://localhost:{((IPEndPoint)server.LocalEndpoint).Port}/")));
+
+            Assert.Contains("certificate", failure.Message);
+            Assert.DoesNotContain("inner exception", failure.Message);
+        }
 
         [Fact]
         public async Task Address_is_downloaded_as_it_is()
