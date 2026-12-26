@@ -77,6 +77,11 @@ namespace lunch.Languages
         // The event log
 
         public override string LunchStarted => "Uruchomiono lunch.";
+
+        public override string LunchCrashed(string details) =>
+            "lunch musiał się zamknąć z powodu błędu w samym lunch. "
+                + $"Uruchom go ponownie i wyślij to zdarzenie komuś, kto może pomóc:\n{details}";
+
         public override string CopyAll => "Kopiuj wszystko";
         public override string Copied => "Skopiowano";
         public override string Details => "Szczegóły";
@@ -192,6 +197,7 @@ namespace lunch.Languages
 
         public override string MustBeObject => "musi być obiektem JSON";
         public override string UnknownField => "nie jest znanym polem";
+        public override string WrittenTwice => "występuje dwa razy";
         public override string IsMissing => "nie zostało podane";
         public override string CannotBeEmpty => "nie może być puste";
         public override string MustBeInsidePack => "musi być miejscem wewnątrz paczki, na przykład „mods/my-mod.jar”";
@@ -451,6 +457,9 @@ namespace lunch.Languages
 
         // Updating and repairing
 
+        public override string BlueprintGone =>
+            "Schematu już tam nie ma. Sprawdź, czy jego folder lub dysk jest podłączony, i spróbuj ponownie.";
+
         public override string UpdateNotChecked(string name, string reason) =>
             $"lunch nie mógł sprawdzić, czy jest aktualizacja {name}, bo nie można odczytać plików schematu. "
                 + $"Naciśnij „{LookAgain}”, aby spróbować jeszcze raz. Powód: {reason}";
@@ -504,8 +513,8 @@ namespace lunch.Languages
         public override string UpdatedFiles(int added, int replaced, int removed) =>
             $"Pliki dodane: {added}, zastąpione: {replaced}, usunięte: {removed}.";
 
-        public override string SettingsKept(int count) =>
-            $"Zachowano {count} {Plural(count, "plik", "pliki", "plików")} ustawień ze zmianami z tego komputera.";
+        public override string SettingsKept(int count, string files) =>
+            $"Zachowano {count} {Plural(count, "plik", "pliki", "plików")} ustawień ze zmianami z tego komputera: {files}.";
 
         public override string WorldsCopied =>
             "Kopie światów sprzed aktualizacji są w folderze „backups” paczki. lunch nigdy ich nie usuwa, więc "
@@ -747,6 +756,7 @@ namespace lunch.Languages
         public override string SaysWhoPlays => "zdradza, kto gra lub gdzie";
         public override string OfTheLauncher => "należy do launchera";
         public override string OfTheSystem => "utworzone przez system";
+        public override string OfGit => "utworzone dla gita";
         public override string ModSwitchedOff => "wyłączony mod";
         public override string LinkToNothing => "dowiązanie do czegoś, czego już nie ma";
         public override string LinkInACircle => "dowiązanie do folderu, w którym samo się znajduje";
@@ -759,6 +769,8 @@ namespace lunch.Languages
         public override string WindowsUserFolder => "folder użytkownika Windows";
 
         public override string OnLine(string what, int line) => $"{what} (wiersz {line})";
+
+        public override string OnLines(string what, string lines) => $"{what} (wiersze {lines})";
 
         /// <summary>Such as "1 plik", "2 pliki" and "5 plików". Only 1 itself counts like 1, so 21 doesn't.</summary>
         private static string Plural(int count, string one, string few, string many) => (count % 10, count % 100) switch

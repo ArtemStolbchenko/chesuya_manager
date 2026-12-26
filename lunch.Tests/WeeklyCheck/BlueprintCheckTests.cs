@@ -149,7 +149,7 @@ namespace lunch.Tests.WeeklyCheck
             new BlueprintCheck(Path.Combine(root, "check"), places, FakePlaces.Quick, minecraft.Files).RunAsync(source);
 
         private void Add(string id, params Download[] downloads) => source.Blueprints.Add(new UsableBlueprint(
-            Path.Combine(root, "source", id), new Blueprint(id, id, "", version, loader, downloads, null)));
+            FakeBlueprint.Folder(root, "source", id), new Blueprint(id, id, "", version, loader, downloads, null)));
 
         private static Download Mod(string path, params Place[] from) =>
             new(path, new LockedFile(FakeMinecraft.Sha1("abc"), from));

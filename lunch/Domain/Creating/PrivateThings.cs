@@ -19,6 +19,8 @@ namespace lunch.Models.Creating
         // The hosts and private networks that are the same for everyone.
         private const string NotLocal = @"(?!0\.|10\.|127\.|255\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)";
 
+        private const int MaxLines = 10;
+
         private readonly Regex? player = PlayerIn(usernames);
 
         /// <summary>The players that this game folder knows. Singleplayer worlds write such a list too.</summary>
@@ -26,7 +28,7 @@ namespace lunch.Models.Creating
         {
             var found = new List<string>();
 
-            foreach (var name in new[] { "usercache.json", "usernamecache.json" })
+            foreach (var name in new[] { "usercache.json", "usernamecache.json", "config/voicechat/username-cache.json" })
             {
                 try
                 {
@@ -66,8 +68,25 @@ namespace lunch.Models.Creating
 
             void Look(Regex pattern, string what)
             {
-                if (pattern.Match(text) is { Success: true } match)
-                    found.Add(Texts.Now.OnLine(what, text.AsSpan(0, match.Index).Count('\n') + 1));
+                // All of them, because a harmless one can come before the one that matters.
+                var lines = new List<int>();
+                var (line, position) = (1, 0);
+
+                foreach (var match in pattern.EnumerateMatches(text))
+                {
+                    line += text.AsSpan(position, match.Index - position).Count('\n');
+                    position = match.Index;
+
+                    if (lines.LastOrDefault() != line)
+                        lines.Add(line);
+                }
+
+                if (lines.Count == 1)
+                    found.Add(Texts.Now.OnLine(what, lines[0]));
+                else if (lines.Count > MaxLines)
+                    found.Add(Texts.Now.OnLines(what, $"{string.Join(", ", lines.Take(MaxLines))}, +{lines.Count - MaxLines}"));
+                else if (lines.Count > 1)
+                    found.Add(Texts.Now.OnLines(what, string.Join(", ", lines)));
             }
         }
 

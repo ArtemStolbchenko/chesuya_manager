@@ -177,11 +177,7 @@ namespace lunch.Models.Packs
             {
                 var gameFolder = Directory.CreateDirectory(Path.Combine(unfinished, Pack.GameFolderName)).FullName;
                 var files = new List<PackFile>();
-                CopyBundled(
-                    new DirectoryInfo(Path.Combine(listed.Folder, BlueprintReader.FilesFolderName)),
-                    gameFolder,
-                    "",
-                    files);
+                CopyBundled(listed, gameFolder, files);
                 RejectFilesUsedAsFolders(blueprint.Downloads, files);
 
                 if (blueprint.Downloads.Count > 0)
@@ -236,6 +232,29 @@ namespace lunch.Models.Packs
                 throw new InstallFailedException(Texts.Now.PlaceIsTaken, folder);
             }
         }
+
+        /// <summary>
+        /// Without its folder, a blueprint looks as if it has no bundled files anymore. An update would then
+        /// remove them all from the pack.
+        /// </summary>
+        private void CopyBundled(UsableBlueprint listed, string target, List<PackFile> files)
+        {
+            RejectVanished(listed);
+            CopyBundled(
+                new DirectoryInfo(Path.Combine(listed.Folder, BlueprintReader.FilesFolderName)), target, "", files);
+
+            // It can also vanish halfway, such as when a flash drive is pulled out.
+            RejectVanished(listed);
+        }
+
+        private static void RejectVanished(UsableBlueprint listed)
+        {
+            if (IsGone(listed))
+                throw new InstallFailedException(Texts.Now.BlueprintGone, listed.Folder);
+        }
+
+        private static bool IsGone(UsableBlueprint listed) =>
+            !File.Exists(Path.Combine(listed.Folder, BlueprintReader.FileName));
 
         /// <param name="path">Where the folder is inside the pack, ending in / unless empty.</param>
         private void CopyBundled(DirectoryInfo source, string target, string path, List<PackFile> files)

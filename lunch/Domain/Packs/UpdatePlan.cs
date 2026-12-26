@@ -14,12 +14,12 @@ namespace lunch.Models.Packs
     /// </summary>
     /// <param name="Files">Goes into pack.json when the update is done.</param>
     /// <param name="Warnings">What the player should know once the update is done.</param>
-    /// <param name="KeptSettings">How many settings stay as they are because the player changed them.</param>
+    /// <param name="KeptSettings">The settings that stay as they are because the player changed them.</param>
     internal sealed record UpdatePlan(
         IReadOnlyList<FileChange> Changes,
         IReadOnlyList<PackFile> Files,
         IReadOnlyList<(string Path, string Message)> Warnings,
-        int KeptSettings)
+        IReadOnlyList<string> KeptSettings)
     {
         private enum Kind
         {
@@ -46,7 +46,7 @@ namespace lunch.Models.Packs
             var changes = new List<FileChange>();
             var files = before.Where(f => KindOf(f.Path) == Kind.Untouched).ToList();
             var warnings = new List<(string, string)>();
-            var keptSettings = 0;
+            var keptSettings = new List<string>();
 
             foreach (var file in before.Where(f => KindOf(f.Path) != Kind.Untouched && !stillWanted.ContainsKey(f.Path)))
             {
@@ -61,9 +61,9 @@ namespace lunch.Models.Packs
                     if (isMod)
                         warnings.Add((file.Path, Texts.Now.YoursKeptAfterRemoval(file.Path)));
                 }
-                else if (Hash(target) == file.Sha1)
+                else if (Hash(target) is var current && (current == file.Sha1 || isMod && IsBrokenArchive(target)))
                 {
-                    changes.Add(new FileChange(file.Path, file.Sha1, null));
+                    changes.Add(new FileChange(file.Path, current, null));
                     removed.Add(file.Path);
                 }
                 else if (isMod)
@@ -72,7 +72,7 @@ namespace lunch.Models.Packs
                 }
                 else
                 {
-                    keptSettings++;
+                    keptSettings.Add(file.Path);
                 }
             }
 
@@ -98,8 +98,10 @@ namespace lunch.Models.Packs
                     {
                         files.Add(file with { IsPlayers = old is null or { IsPlayers: true } });
                     }
-                    else if (old is { IsPlayers: false } && current == old.Sha1)
+                    else if (old is { IsPlayers: false } && current is not null
+                        && (current == old.Sha1 || isMod && IsBrokenArchive(target)))
                     {
+                        // A damaged mod isn't the player's choice, as in FindDamage.
                         changes.Add(new FileChange(file.Path, current, file.Sha1));
                         files.Add(file);
                     }
@@ -112,7 +114,7 @@ namespace lunch.Models.Packs
                         else if (isMod)
                             warnings.Add((file.Path, Texts.Now.YoursKeptOverNewer(file.Path)));
                         else
-                            keptSettings++;
+                            keptSettings.Add(file.Path);
                     }
                 }
                 else if (Folders(file.Path).Any(f => File.Exists(Path.Combine(gameFolder, f)) && !removed.Contains(f)))

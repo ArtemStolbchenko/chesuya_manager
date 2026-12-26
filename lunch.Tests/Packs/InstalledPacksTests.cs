@@ -1,11 +1,3 @@
-using lunch.Models.Blueprints;
-using lunch.Models.Downloading;
-using lunch.Models.Events;
-using lunch.Models.Games;
-using lunch.Models.Packs;
-using lunch.Models.Sources;
-using lunch.Tests.Downloading;
-using lunch.Tests.Games;
 using System;
 using System.Collections.Concurrent;
 using System.IO;
@@ -14,6 +6,15 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
+using lunch.Models.Blueprints;
+using lunch.Models.Downloading;
+using lunch.Models.Events;
+using lunch.Models.Games;
+using lunch.Models.Internet;
+using lunch.Models.Packs;
+using lunch.Models.Sources;
+using lunch.Tests.Downloading;
+using lunch.Tests.Games;
 
 namespace lunch.Tests.Packs
 {
@@ -37,7 +38,7 @@ namespace lunch.Tests.Packs
         public InstalledPacksTests()
         {
             lunchFolder = Path.Combine(root, "lunch");
-            blueprintFolder = Path.Combine(root, "source", "chesuya");
+            blueprintFolder = FakeBlueprint.Folder(root, "source", "chesuya");
             log = new EventLog(Path.Combine(root, "events.jsonl"));
             log.Reported += reported.Enqueue;
             downloads = new Downloads([places], log, Path.Combine(root, "kept"), FakePlaces.Quick);
@@ -549,6 +550,56 @@ namespace lunch.Tests.Packs
                 .Order(StringComparer.Ordinal)
                 .ToArray()
             : [];
+
+        /// <summary>The first failure stops the other downloads, and one of those can fail right then.</summary>
+        [Fact]
+        public async Task Two_downloads_that_fail_at_once_are_one_problem()
+        {
+            var handler = new FailsWhenStopped();
+            var some = new Downloads([handler], log, Path.Combine(root, "kept"), FakePlaces.Quick);
+            var blueprint = Blueprint();
+            blueprint = blueprint with
+            {
+                Blueprint = blueprint.Blueprint with
+                {
+                    Downloads =
+                    [
+                        new Download("mods/first.jar", new LockedFile(new string('1', 40), [FakePlaces.At("first")])),
+                        new Download("mods/late.jar", new LockedFile(new string('2', 40), [FakePlaces.At("late")])),
+                    ],
+                },
+            };
+
+            Assert.Null(await new InstalledPacks(lunchFolder, log, some, gameFiles).InstallAsync(blueprint));
+
+            Assert.Contains("wasn't installed", Assert.Single(reported).Message);
+        }
+
+        /// <summary>"late" fails only once "first" has failed and stopped it.</summary>
+        private sealed class FailsWhenStopped : IPlaceHandler
+        {
+            private readonly TaskCompletionSource waiting = new();
+
+            public bool NeedsInternet => true;
+
+            public bool Handles(Place place) => true;
+
+            public async Task<(Stream Content, bool Continues)> OpenAsync(
+                Place place, long start, CancellationToken cancellation)
+            {
+                if (((WebPlace)place).Url.AbsolutePath == "/late")
+                {
+                    waiting.TrySetResult();
+                    cancellation.WaitHandle.WaitOne(TimeSpan.FromSeconds(10));
+                }
+                else
+                {
+                    await waiting.Task;
+                }
+
+                throw new NoInternetException();
+            }
+        }
 
         private static void CopyFolder(string from, string to)
         {

@@ -39,6 +39,12 @@ namespace lunch.Models.Packs
             var blueprint = listed.Blueprint;
             var record = pack.Record;
 
+            if (IsGone(listed))
+            {
+                eventLog.Warning(Texts.Now.UpdateNotChecked(blueprint.Name, Texts.Now.BlueprintGone), pack: pack.Id);
+                return false;
+            }
+
             if (record.Name != blueprint.Name
                 || record.MemoryMb != blueprint.MemoryMb
                 || record.Minecraft != MinecraftOf(blueprint)
@@ -143,6 +149,10 @@ namespace lunch.Models.Packs
             if (IsGameRunning(pack))
                 throw new InstallFailedException(Texts.Now.StillRunning);
 
+            // Its worlds were in there, so making a new one would only hide that they are gone.
+            if (!Directory.Exists(pack.GameFolder))
+                throw new InstallFailedException(Texts.Now.GameFolderMissing(pack.GameFolder));
+
             // Before anything else, because opening a world in another version changes it for good.
             var backup = versionChange is null ? null : BackUpWorlds(pack);
             var isSwapping = false;
@@ -155,11 +165,7 @@ namespace lunch.Models.Packs
             {
                 var newFiles = Directory.CreateDirectory(Path.Combine(unfinished, Pack.GameFolderName)).FullName;
                 var wanted = new List<PackFile>();
-                CopyBundled(
-                    new DirectoryInfo(Path.Combine(listed.Folder, BlueprintReader.FilesFolderName)),
-                    newFiles,
-                    "",
-                    wanted);
+                CopyBundled(listed, newFiles, wanted);
                 RejectFilesUsedAsFolders(blueprint.Downloads, wanted);
                 wanted.AddRange(FilesOf(blueprint.Downloads));
                 Save(FilesOf(blueprint.Downloads).ToList(), Path.Combine(unfinished, WantedFileName));
@@ -392,8 +398,8 @@ namespace lunch.Models.Packs
 
             sentences.Add(Texts.Now.UpdatedFiles(added, replaced, removed));
 
-            if (plan.KeptSettings > 0)
-                sentences.Add(Texts.Now.SettingsKept(plan.KeptSettings));
+            if (plan.KeptSettings.Count > 0)
+                sentences.Add(Texts.Now.SettingsKept(plan.KeptSettings.Count, string.Join(", ", plan.KeptSettings)));
 
             if (backup is not null)
                 sentences.Add(Texts.Now.WorldsCopied);

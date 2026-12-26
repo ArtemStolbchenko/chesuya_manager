@@ -55,7 +55,7 @@ namespace lunch.Tests.Downloading
         [InlineData("lunch/packs/other/versions/1.20.1/1.20.1.jar")]
         [InlineData("lunch/shared/libraries/org/a/1/a-1.jar")]
         [InlineData("lunch/shared/java/bin/java.dll")]
-        [InlineData("lunch/sources/1a2b/3c4d/blueprints/chesuya/files/mods/a.jar")]
+        [InlineData("lunch/sources/1a2b/3c4d/repo/blueprints/chesuya/files/mods/a.jar")]
         [InlineData("appdata/.minecraft/mods/a.jar")]
         [InlineData("appdata/.minecraft/libraries/org/a/1/a-1.jar")]
         [InlineData("appdata/.minecraft/runtime/java-runtime-gamma/windows-x64/java-runtime-gamma/bin/java.exe")]
@@ -111,7 +111,7 @@ namespace lunch.Tests.Downloading
             Assert.Equal(EventLevel.Info, Assert.Single(reported).Level);
 
             UsableBlueprint Blueprint(string id, params Download[] wanted) => new(
-                Path.Combine(root, "blueprints", id), new Blueprint(id, id, "", version, null, wanted, null));
+                FakeBlueprint.Folder(root, "blueprints", id), new Blueprint(id, id, "", version, null, wanted, null));
         }
 
         [Fact]

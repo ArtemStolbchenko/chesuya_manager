@@ -77,6 +77,11 @@ namespace lunch.Languages
         // The event log
 
         public override string LunchStarted => "lunch запущено.";
+
+        public override string LunchCrashed(string details) =>
+            "lunch довелося закрити через помилку в самому lunch. "
+                + $"Запусти його знову і надішли цей запис тому, хто може допомогти:\n{details}";
+
         public override string CopyAll => "Скопіювати все";
         public override string Copied => "Скопійовано";
         public override string Details => "Докладніше";
@@ -192,6 +197,7 @@ namespace lunch.Languages
 
         public override string MustBeObject => "має бути об'єктом JSON";
         public override string UnknownField => "не є відомим полем";
+        public override string WrittenTwice => "вказано двічі";
         public override string IsMissing => "відсутнє";
         public override string CannotBeEmpty => "не може бути порожнім";
         public override string MustBeInsidePack => "має бути місцем усередині збірки, наприклад «mods/my-mod.jar»";
@@ -448,6 +454,9 @@ namespace lunch.Languages
 
         // Updating and repairing
 
+        public override string BlueprintGone =>
+            "Креслення там уже немає. Перевір, чи під'єднано його папку або диск, і спробуй ще раз.";
+
         public override string UpdateNotChecked(string name, string reason) =>
             $"lunch не зміг перевірити, чи є оновлення для {name}, бо не вдається прочитати файли креслення. "
                 + $"Натисни «{LookAgain}», щоб повторити. Причина: {reason}";
@@ -501,9 +510,9 @@ namespace lunch.Languages
         public override string UpdatedFiles(int added, int replaced, int removed) =>
             $"Файлів додано: {added}, замінено: {replaced}, видалено: {removed}.";
 
-        public override string SettingsKept(int count) =>
+        public override string SettingsKept(int count, string files) =>
             $"Збережено {count} {Plural(count, "файл", "файли", "файлів")} налаштувань зі змінами, зробленими на "
-                + "цьому комп'ютері.";
+                + $"цьому комп'ютері: {files}.";
 
         public override string WorldsCopied =>
             "Копії попередніх світів лежать у папці збірки «backups». lunch ніколи їх не видаляє, тож видали їх, "
@@ -745,6 +754,7 @@ namespace lunch.Languages
         public override string SaysWhoPlays => "видає, хто грає або де";
         public override string OfTheLauncher => "належить лаунчеру";
         public override string OfTheSystem => "створено системою";
+        public override string OfGit => "створено для git";
         public override string ModSwitchedOff => "вимкнений мод";
         public override string LinkToNothing => "посилання на щось, чого вже немає";
         public override string LinkInACircle => "посилання на папку, у якій воно саме лежить";
@@ -757,6 +767,8 @@ namespace lunch.Languages
         public override string WindowsUserFolder => "папка користувача Windows";
 
         public override string OnLine(string what, int line) => $"{what} (рядок {line})";
+
+        public override string OnLines(string what, string lines) => $"{what} (рядки {lines})";
 
         /// <summary>Such as "1 файл", "2 файли" and "5 файлів". Numbers such as 21 count like 1, but 11 doesn't.</summary>
         protected static string Plural(int count, string one, string few, string many) => (count % 10, count % 100) switch

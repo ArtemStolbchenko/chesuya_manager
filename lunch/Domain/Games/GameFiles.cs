@@ -324,7 +324,8 @@ namespace lunch.Models.Games
 
                 if (plan is not null)
                 {
-                    var java = Path.Combine(sharedFolder, "java", javaList.Sha1, "bin", "javaw.exe");
+                    // Not javaw.exe, which shows its own errors in a window and waits until somebody closes it.
+                    var java = Path.Combine(sharedFolder, "java", javaList.Sha1, "bin", "java.exe");
                     await InstallerOf(loader!.Type).InstallAsync(plan, java, FinishOne);
                     TryDelete(loaderFolders.Work);
                     SaveMade(plan, folder);

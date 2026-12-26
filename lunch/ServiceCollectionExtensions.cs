@@ -20,8 +20,10 @@ namespace lunch
 {
     internal static class ServiceCollectionExtensions
     {
-        private static string LunchFolder => Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "lunch");
+        private static readonly string LunchFolder = Persistence.LunchFolder.Choose(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+            Persistence.LunchFolder.CodePage);
 
         public static IServiceCollection AddServices(this IServiceCollection services)
         {

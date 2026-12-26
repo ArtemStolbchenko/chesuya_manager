@@ -313,7 +313,7 @@ namespace lunch.Tests.Packs
         }
 
         private UsableBlueprint Listed(int? memoryMb, LoaderVersion? loader) => new(
-            Path.Combine(root, "source", "chesuya"),
+            FakeBlueprint.Folder(root, "source", "chesuya"),
             new Blueprint("chesuya", "Chesuya", "", minecraft.Publish(), loader, [], memoryMb));
 
         /// <summary>Lunch as it is after a restart without internet.</summary>

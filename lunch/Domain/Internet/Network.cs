@@ -167,7 +167,10 @@ namespace lunch.Models.Internet
                 if (CouldBeOffline(e) && !await isOnline().ConfigureAwait(false))
                     throw new NoInternetException(e);
 
-                throw new NetworkException(Texts.Now.ServerNotReached(e.Message), e);
+                // The outer message of a failed secure connection only says to look inside. The one of a
+                // server that can't be reached is better, because it names the server.
+                var reason = e.InnerException is null or SocketException ? e.Message : e.GetBaseException().Message;
+                throw new NetworkException(Texts.Now.ServerNotReached(reason), e);
             }
             catch (OperationCanceledException e) when (!cancellation.IsCancellationRequested)
             {

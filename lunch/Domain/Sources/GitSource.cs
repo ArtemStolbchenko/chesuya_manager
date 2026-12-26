@@ -310,7 +310,10 @@ namespace lunch.Models.Sources
         private static bool HasFiles(string folder, Latest latest) =>
             latest.Files is not null && Directory.Exists(FilesOf(folder, latest.Files));
 
-        private static string FilesOf(string folder, string name) => Path.Combine(folder, name, "repo");
+        private static string FilesOf(string folder, string name) => FilesOf(Path.Combine(folder, name));
+
+        /// <summary>Where the files of the repo are in one of the copies that lunch keeps.</summary>
+        public static string FilesOf(string copy) => Path.Combine(copy, "repo");
 
         private static string IndexOf(string folder, string name) => Path.Combine(folder, name, "index");
 

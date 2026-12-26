@@ -447,8 +447,51 @@ namespace lunch.Tests.ViewModels
                 window.Blueprints[0].UpdateNote);
         }
 
+        [Fact]
+        public async Task Unplugging_a_drive_during_an_install_does_not_offer_an_update()
+        {
+            source.Answer = () => Task.FromResult(List(Usable("a")));
+            var bundled = Path.Combine(root, "source", "a", "files", "mods");
+            Directory.CreateDirectory(bundled);
+            File.WriteAllText(Path.Combine(bundled, "a.jar"), "abc");
+            await window.ChooseAsync("/packs");
+            places.Before = () =>
+            {
+                if (Directory.Exists(Path.Combine(root, "source")))
+                    Directory.Move(Path.Combine(root, "source"), Path.Combine(root, "unplugged"));
+
+                return Task.CompletedTask;
+            };
+
+            await window.InstallCommand.ExecuteAsync(window.Blueprints[0]);
+
+            Assert.True(window.Blueprints[0].IsInstalled);
+            Assert.False(window.Blueprints[0].CanUpdate);
+            Assert.True(File.Exists(Path.Combine(root, "packs", "a", "game", "mods", "a.jar")));
+        }
+
+        [Fact]
+        public async Task Pack_that_is_gone_can_be_installed_again_but_not_repaired()
+        {
+            source.Answer = () => Task.FromResult(List(Usable("a")));
+            await window.ChooseAsync("/packs");
+            await window.InstallCommand.ExecuteAsync(window.Blueprints[0]);
+            window.Username = "Notch";
+            File.Delete(Path.Combine(root, "packs", "a", "versions", "1.20.1", "1.20.1.jar"));
+            await window.PlayCommand.ExecuteAsync(window.Blueprints[0]);
+            var row = window.Blueprints[0];
+            Assert.True(row.CanRepair);
+            Directory.Delete(Path.Combine(root, "packs", "a"), recursive: true);
+
+            await window.RepairCommand.ExecuteAsync(row);
+
+            Assert.False(row.CanRepair);
+            Assert.Null(row.DamageNote);
+            Assert.True(row.CanInstall);
+        }
+
         private UsableBlueprint Usable(string id) => new(
-            Path.Combine(root, "source", id),
+            FakeBlueprint.Folder(root, "source", id),
             new Blueprint(
                 id, $"Pack {id}", "", version, null, [], null));
 

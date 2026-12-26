@@ -397,8 +397,11 @@ namespace lunch.Models.Downloading
 
                 return new Attempt(null, continues);
             }
-            catch (Exception e) when (!saving && !cancellation.IsCancellationRequested)
+            catch (Exception e) when (!saving)
             {
+                // Another file failed at the same time. That one is reported, whatever went wrong here.
+                cancellation.ThrowIfCancellationRequested();
+
                 // Whatever goes wrong in a handler only means that its place failed. Trouble with
                 // the disk isn't caught, because every other place would have it too.
                 if (limit.IsCancellationRequested)

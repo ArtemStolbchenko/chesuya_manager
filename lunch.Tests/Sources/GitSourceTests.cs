@@ -356,7 +356,7 @@ namespace lunch.Tests.Sources
         }
 
         // Git makes its files read-only, and Windows doesn't delete those.
-        private static void Delete(string folder)
+        internal static void Delete(string folder)
         {
             foreach (var file in new DirectoryInfo(folder).EnumerateFiles("*", SearchOption.AllDirectories))
                 file.IsReadOnly = false;

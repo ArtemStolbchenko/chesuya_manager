@@ -15,6 +15,7 @@ namespace lunch.ViewModels
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(Name), nameof(Problem), nameof(IsInstalled), nameof(CanInstall))]
         [NotifyPropertyChangedFor(nameof(CanUpdate), nameof(CanPlay), nameof(InstallingText), nameof(UpdateNote))]
+        [NotifyPropertyChangedFor(nameof(CanRepair), nameof(DamageNote))]
         private Pack? pack;
 
         /// <summary>Also true while it is being updated or repaired.</summary>
@@ -69,7 +70,7 @@ namespace lunch.ViewModels
                 ? Texts.Now.UpdateNote(change)
                 : null;
 
-        public string? DamageNote => Damage switch
+        public string? DamageNote => (IsInstalled ? Damage : null) switch
         {
             null => null,
             { CanPlayAnyway: true } => Texts.Now.ModsDamaged,
@@ -96,6 +97,6 @@ namespace lunch.ViewModels
         /// <summary>Also with an update waiting, because those are never forced.</summary>
         public bool CanPlay => IsInstalled && !IsInstalling && !IsPlaying && Damage is null or { CanPlayAnyway: true };
 
-        public bool CanRepair => Damage is not null && !IsInstalling && !IsPlaying;
+        public bool CanRepair => IsInstalled && Damage is not null && !IsInstalling && !IsPlaying;
     }
 }

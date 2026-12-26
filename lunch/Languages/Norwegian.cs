@@ -76,6 +76,11 @@ namespace lunch.Languages
         // The event log
 
         public override string LunchStarted => "lunch ble startet.";
+
+        public override string LunchCrashed(string details) =>
+            "lunch måtte lukkes på grunn av en feil i selve lunch. "
+                + $"Start det på nytt, og send denne meldingen til noen som kan hjelpe:\n{details}";
+
         public override string CopyAll => "Kopier alt";
         public override string Copied => "Kopiert";
         public override string Details => "Detaljer";
@@ -190,6 +195,7 @@ namespace lunch.Languages
 
         public override string MustBeObject => "må være et JSON-objekt";
         public override string UnknownField => "er ikke et kjent felt";
+        public override string WrittenTwice => "står der to ganger";
         public override string IsMissing => "mangler";
         public override string CannotBeEmpty => "kan ikke være tomt";
         public override string MustBeInsidePack => "må være et sted inne i modpakken, for eksempel «mods/my-mod.jar»";
@@ -448,6 +454,9 @@ namespace lunch.Languages
 
         // Updating and repairing
 
+        public override string BlueprintGone =>
+            "Byggeplanen er ikke der lenger. Sjekk at mappen eller disken er koblet til, og se på nytt.";
+
         public override string UpdateNotChecked(string name, string reason) =>
             $"lunch kunne ikke sjekke om det finnes en oppdatering for {name}, fordi byggeplanens filer ikke kan "
                 + $"leses. Trykk på «{LookAgain}» for å prøve en gang til. Årsak: {reason}";
@@ -501,9 +510,9 @@ namespace lunch.Languages
         public override string UpdatedFiles(int added, int replaced, int removed) =>
             $"Filer lagt til: {added}, byttet ut: {replaced}, fjernet: {removed}.";
 
-        public override string SettingsKept(int count) =>
+        public override string SettingsKept(int count, string files) =>
             $"{(count == 1 ? "Én innstillingsfil" : $"{count} innstillingsfiler")} som var endret på denne PC-en, "
-                + "ble beholdt.";
+                + $"ble beholdt: {files}.";
 
         public override string WorldsCopied =>
             "Kopier av verdenene fra før oppdateringen ligger i modpakkens mappe «backups». lunch sletter dem "
@@ -748,6 +757,7 @@ namespace lunch.Languages
         public override string SaysWhoPlays => "sier hvem som spiller, eller hvor";
         public override string OfTheLauncher => "hører til launcheren";
         public override string OfTheSystem => "laget av systemet";
+        public override string OfGit => "laget for git";
         public override string ModSwitchedOff => "en modd som er slått av";
         public override string LinkToNothing => "en lenke til noe som er borte";
         public override string LinkInACircle => "en lenke til en mappe som den selv ligger i";
@@ -760,5 +770,7 @@ namespace lunch.Languages
         public override string WindowsUserFolder => "mappen til en Windows-bruker";
 
         public override string OnLine(string what, int line) => $"{what} (linje {line})";
+
+        public override string OnLines(string what, string lines) => $"{what} (linjer {lines})";
     }
 }
