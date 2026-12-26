@@ -34,10 +34,19 @@ namespace lunch
                 .AddSingleton<IBlueprintSource, FolderSource>()
                 .AddSingleton(_ => new Network())
                 .AddSingleton<IPlaceHandler, WebHandler>()
+                .AddSingleton(provider => new NearbyFolders(
+                    LunchFolder,
+                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                    provider.GetRequiredService<Settings>()))
+                .AddSingleton(provider => new NearbyFiles(
+                    provider.GetRequiredService<NearbyFolders>(),
+                    Path.Combine(LunchFolder, "nearby.json"),
+                    provider.GetRequiredService<EventLog>()))
                 .AddSingleton(provider => new Downloads(
                     provider.GetServices<IPlaceHandler>(),
                     provider.GetRequiredService<EventLog>(),
-                    Path.Combine(LunchFolder, "downloads")))
+                    Path.Combine(LunchFolder, "downloads"),
+                    nearby: provider.GetRequiredService<NearbyFiles>()))
                 .AddSingleton(provider => new InstalledPacks(
                     LunchFolder,
                     provider.GetRequiredService<EventLog>(),
