@@ -19,6 +19,11 @@ namespace lunch.ViewModels
         [NotifyPropertyChangedFor(nameof(CanInstall))]
         private bool isInstalling;
 
+        /// <summary>Null if nothing is being downloaded.</summary>
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(InstallingText))]
+        private InstallProgress? progress;
+
         public string Id => id;
 
         /// <summary>Null if the blueprint is broken or gone.</summary>
@@ -32,6 +37,10 @@ namespace lunch.ViewModels
         public string? Problem => (listed as BrokenBlueprint)?.Problem;
 
         public bool IsInstalled => Pack is not null;
+
+        public string InstallingText => Progress is { } p
+            ? $"Installing, {p.Finished} of {p.Total} files downloaded"
+            : "Installing...";
 
         public bool CanInstall => Usable is not null && !IsInstalled && !IsInstalling;
     }

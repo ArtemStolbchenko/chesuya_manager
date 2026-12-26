@@ -1,0 +1,93 @@
+using lunch.Models.Internet;
+using System;
+using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Net.Sockets;
+using System.Threading;
+using System.Threading.Tasks;
+using Xunit;
+
+namespace lunch.Tests.Internet
+{
+    public class NetworkTests
+    {
+        private static readonly Uri Address = new("https://test/a.jar");
+
+        [Fact]
+        public async Task Address_is_downloaded_as_it_is()
+        {
+            using var network = Network(
+                () => new HttpResponseMessage { Content = new StringContent("abc") }, online: true);
+
+            using var reader = new StreamReader(await network.OpenAsync(Address));
+
+            Assert.Equal("abc", await reader.ReadToEndAsync());
+        }
+
+        [Theory]
+        [InlineData(HttpStatusCode.NotFound, "no longer there")]
+        [InlineData(HttpStatusCode.ServiceUnavailable, "503")]
+        public async Task Refusal_says_what_the_server_answered(HttpStatusCode status, string reason)
+        {
+            using var network = Network(() => new HttpResponseMessage(status), online: false);
+
+            var failure = await Assert.ThrowsAsync<NetworkException>(() => network.OpenAsync(Address));
+
+            Assert.Contains(reason, failure.Message);
+        }
+
+        [Theory]
+        [InlineData(HttpRequestError.NameResolutionError, SocketError.HostNotFound)]
+        [InlineData(HttpRequestError.ConnectionError, SocketError.NetworkUnreachable)]
+        public async Task No_internet_is_told_apart_from_one_dead_server(HttpRequestError error, SocketError code)
+        {
+            Func<HttpResponseMessage> fail = () => throw new HttpRequestException(
+                error, "Failed.", new SocketException((int)code));
+            using var offline = Network(fail, online: false);
+            using var online = Network(fail, online: true);
+
+            await Assert.ThrowsAsync<NoInternetException>(() => offline.OpenAsync(Address));
+
+            // The exact type, so this is not a NoInternetException.
+            var failure = await Assert.ThrowsAsync<NetworkException>(() => online.OpenAsync(Address));
+            Assert.Contains("can't be reached", failure.Message);
+        }
+
+        [Fact]
+        public async Task Refused_connection_means_that_there_is_internet()
+        {
+            using var network = Network(
+                () => throw new HttpRequestException(
+                    HttpRequestError.ConnectionError,
+                    "Refused.",
+                    new SocketException((int)SocketError.ConnectionRefused)),
+                online: false);
+
+            await Assert.ThrowsAsync<NetworkException>(() => network.OpenAsync(Address));
+        }
+
+        [Theory]
+        [InlineData(true, typeof(NetworkException))]
+        [InlineData(false, typeof(NoInternetException))]
+        public async Task Time_limit_of_the_connection_is_a_normal_failure(bool online, Type expected)
+        {
+            using var network = Network(() => throw new TaskCanceledException(), online);
+
+            await Assert.ThrowsAsync(expected, () => network.OpenAsync(Address));
+        }
+
+        private static Network Network(Func<HttpResponseMessage> answer, bool online) =>
+            new(new FakeServer(answer), () => Task.FromResult(online));
+
+        private sealed class FakeServer(Func<HttpResponseMessage> answer) : HttpMessageHandler
+        {
+            protected override async Task<HttpResponseMessage> SendAsync(
+                HttpRequestMessage request, CancellationToken cancellationToken)
+            {
+                await Task.Yield();
+                return answer();
+            }
+        }
+    }
+}

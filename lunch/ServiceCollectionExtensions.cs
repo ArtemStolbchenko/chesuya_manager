@@ -1,5 +1,7 @@
 ﻿using Avalonia.Threading;
+using lunch.Models.Downloading;
 using lunch.Models.Events;
+using lunch.Models.Internet;
 using lunch.Models.Packs;
 using lunch.Models.Sources;
 using lunch.Persistence;
@@ -30,7 +32,15 @@ namespace lunch
                 .AddSingleton<RunOnUiThread>(action => Dispatcher.UIThread.Post(action))
                 .AddSingleton<EventLogViewModel>()
                 .AddSingleton<IBlueprintSource, FolderSource>()
-                .AddSingleton(provider => new InstalledPacks(LunchFolder, provider.GetRequiredService<EventLog>()))
+                .AddSingleton(_ => new Network())
+                .AddSingleton<IPlaceHandler, WebHandler>()
+                .AddSingleton(provider => new Downloads(
+                    provider.GetServices<IPlaceHandler>(),
+                    provider.GetRequiredService<EventLog>()))
+                .AddSingleton(provider => new InstalledPacks(
+                    LunchFolder,
+                    provider.GetRequiredService<EventLog>(),
+                    provider.GetRequiredService<Downloads>()))
                 .AddSingleton<BlueprintListViewModel>()
                 .AddTransient<MainWindowViewModel>();
         }

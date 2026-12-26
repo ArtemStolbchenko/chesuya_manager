@@ -1,4 +1,5 @@
 using lunch.Models.Blueprints;
+using lunch.Models.Downloading;
 using lunch.Models.Events;
 using lunch.Models.Sources;
 using System;
@@ -31,15 +32,20 @@ namespace lunch.Models.Packs
         private readonly string packsFolder;
         private readonly string unfinishedFolder;
         private readonly EventLog eventLog;
+        private readonly Downloads downloads;
         private readonly Func<string, Stream> createFile;
 
         /// <param name="lunchFolder">The folder that holds everything lunch keeps on this PC.</param>
-        /// <param name="createFile">Replaces how files in a pack are created, to test a full disk.</param>
-        public InstalledPacks(string lunchFolder, EventLog eventLog, Func<string, Stream>? createFile = null)
+        /// <param name="createFile">
+        /// Replaces how the files that aren't downloaded are created, to test a full disk.
+        /// </param>
+        public InstalledPacks(
+            string lunchFolder, EventLog eventLog, Downloads downloads, Func<string, Stream>? createFile = null)
         {
             packsFolder = Path.Combine(lunchFolder, "packs");
             unfinishedFolder = Path.Combine(lunchFolder, "unfinished");
             this.eventLog = eventLog;
+            this.downloads = downloads;
             this.createFile = createFile ?? CreateFile;
         }
 
@@ -50,7 +56,9 @@ namespace lunch.Models.Packs
         /// Installs a blueprint completely or not at all. Returns null if that failed, after
         /// reporting why.
         /// </summary>
-        public Task<Pack?> InstallAsync(UsableBlueprint listed) => Task.Run(() => Install(listed));
+        /// <param name="progress">Told about the downloads, if the blueprint has any.</param>
+        public Task<Pack?> InstallAsync(UsableBlueprint listed, IProgress<InstallProgress>? progress = null) =>
+            Task.Run(() => TryInstallAsync(listed, progress));
 
         /// <summary>Removes what is left of installs that were cut off, such as by closing lunch.</summary>
         public Task CleanUpAsync() => Task.Run(CleanUp);
@@ -103,13 +111,13 @@ namespace lunch.Models.Packs
             }
         }
 
-        private Pack? Install(UsableBlueprint listed)
+        private async Task<Pack?> TryInstallAsync(UsableBlueprint listed, IProgress<InstallProgress>? progress)
         {
             var name = listed.Blueprint.Name;
 
             try
             {
-                var pack = InstallOrThrow(listed);
+                var pack = await InstallOrThrowAsync(listed, progress);
                 eventLog.Info($"{name} was installed.", pack: listed.Id);
                 return pack;
             }
@@ -126,16 +134,10 @@ namespace lunch.Models.Packs
             return null;
         }
 
-        private Pack InstallOrThrow(UsableBlueprint listed)
+        private async Task<Pack> InstallOrThrowAsync(UsableBlueprint listed, IProgress<InstallProgress>? progress)
         {
             var blueprint = listed.Blueprint;
             var folder = Path.Combine(packsFolder, listed.Id);
-
-            if (blueprint.Downloads.Count > 0)
-            {
-                throw new InstallFailedException(
-                    "It needs files from the internet, and this version of lunch can't download those yet.");
-            }
 
             RejectExisting(folder);
 
@@ -154,6 +156,8 @@ namespace lunch.Models.Packs
                     gameFolder,
                     "",
                     files);
+                RejectFilesUsedAsFolders(blueprint.Downloads, files);
+                await DownloadAsync(blueprint.Downloads, gameFolder, listed.Id, files, progress);
 
                 var record = new PackRecord(
                     blueprint.Name,
@@ -232,6 +236,59 @@ namespace lunch.Models.Packs
             }
         }
 
+        /// <summary>
+        /// Reading a blueprint accepts a file "mods" next to "mods/a.jar", but no disk can hold both.
+        /// </summary>
+        private static void RejectFilesUsedAsFolders(IReadOnlyList<Download> wanted, IReadOnlyList<PackFile> bundled)
+        {
+            var paths = wanted.Select(d => d.Path).Concat(bundled.Select(f => f.Path)).ToList();
+            var files = paths.ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var path in paths)
+            {
+                for (var end = path.LastIndexOf('/'); end > 0; end = path.LastIndexOf('/', end - 1))
+                {
+                    if (files.Contains(path[..end]))
+                    {
+                        throw new InstallFailedException(
+                            $"The blueprint has a file \"{path[..end]}\", and also needs a folder with that name "
+                                + $"for \"{path}\". Ask the blueprint's author to rename one of them.",
+                            path[..end]);
+                    }
+                }
+            }
+        }
+
+        private async Task DownloadAsync(
+            IReadOnlyList<Download> wanted,
+            string gameFolder,
+            string packId,
+            List<PackFile> files,
+            IProgress<InstallProgress>? progress)
+        {
+            for (var i = 0; i < wanted.Count; i++)
+            {
+                var (path, file) = wanted[i];
+                progress?.Report(new InstallProgress(i, wanted.Count));
+
+                try
+                {
+                    await downloads.FetchAsync(file, Path.Combine(gameFolder, path), path, packId);
+                }
+                catch (DownloadFailedException e)
+                {
+                    throw new InstallFailedException(e.Message, path, e);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    throw CannotWrite(path, e);
+                }
+
+                files.Add(new PackFile(path, file.Sha1));
+                progress?.Report(new InstallProgress(i + 1, wanted.Count));
+            }
+        }
+
         /// <summary>Returns the hash of what was written.</summary>
         private string Copy(string source, string target, string path)
         {
@@ -277,9 +334,12 @@ namespace lunch.Models.Packs
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                throw new InstallFailedException($"{WriteAdvice} Reason: {e.Message}", path, e);
+                throw CannotWrite(path, e);
             }
         }
+
+        private static InstallFailedException CannotWrite(string path, Exception reason) =>
+            new($"{WriteAdvice} Reason: {reason.Message}", path, reason);
 
         private static string WriteAdvice =>
             "Its files can't be saved. Check that the disk isn't full and that lunch may use its own folder, "

@@ -1,8 +1,10 @@
 using lunch.Models.Blueprints;
+using lunch.Models.Downloading;
 using lunch.Models.Events;
 using lunch.Models.Packs;
 using lunch.Models.Sources;
 using lunch.Persistence;
+using lunch.Tests.Downloading;
 using lunch.ViewModels;
 using System;
 using System.Collections.Concurrent;
@@ -20,6 +22,7 @@ namespace lunch.Tests.ViewModels
         private readonly EventLog log;
         private readonly ConcurrentQueue<LogEvent> reported = [];
         private readonly FakeSource source = new();
+        private readonly FakePlaces places = new();
         private Settings settings;
         private BlueprintListViewModel window;
 
@@ -186,6 +189,42 @@ namespace lunch.Tests.ViewModels
             Assert.True(window.Blueprints[0].IsInstalled);
         }
 
+        [Fact]
+        public async Task Progress_is_shown_until_the_install_is_done()
+        {
+            var usable = Usable("a");
+            var file = new LockedFile("a9993e364706816aba3e25717850c26c9cd0d89d", [FakePlaces.At("slow")]);
+            usable = usable with { Blueprint = usable.Blueprint with { Downloads = [new("mods/a.jar", file)] } };
+            source.Answer = () => Task.FromResult(List(usable));
+            await window.ChooseAsync("/packs");
+            places.Files["slow"] = "abc";
+            var goOn = new TaskCompletionSource();
+            places.Before = () => goOn.Task;
+
+            var installing = window.InstallCommand.ExecuteAsync(window.Blueprints[0]);
+
+            try
+            {
+                for (var i = 0; i < 500 && window.Blueprints[0].Progress is null; i++)
+                    await Task.Delay(10);
+
+                Assert.Equal(new InstallProgress(0, 1), window.Blueprints[0].Progress);
+                Assert.Contains("0 of 1", window.Blueprints[0].InstallingText);
+
+                // Rows that are made again show it too.
+                await window.ListAsync();
+                Assert.Equal(new InstallProgress(0, 1), window.Blueprints[0].Progress);
+            }
+            finally
+            {
+                goOn.SetResult();
+            }
+
+            await installing;
+            Assert.Null(window.Blueprints[0].Progress);
+            Assert.True(window.Blueprints[0].IsInstalled);
+        }
+
         private UsableBlueprint Usable(string id) => new(
             Path.Combine(root, "source", id),
             new Blueprint(
@@ -194,7 +233,8 @@ namespace lunch.Tests.ViewModels
         private (Settings, BlueprintListViewModel) Start()
         {
             var started = new Settings(Path.Combine(root, "settings.json"), log);
-            return (started, new BlueprintListViewModel(source, new InstalledPacks(root, log), started, log));
+            var packs = new InstalledPacks(root, log, new Downloads([places], log));
+            return (started, new BlueprintListViewModel(source, packs, started, log));
         }
 
         private static IReadOnlyList<ListedBlueprint> List(params ListedBlueprint[] blueprints) => blueprints;

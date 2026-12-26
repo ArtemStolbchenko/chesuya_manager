@@ -32,14 +32,24 @@ namespace lunch.Models.Blueprints
     /// <param name="From">Never empty. In the order in which the places should be tried.</param>
     internal sealed record LockedFile(string Sha1, IReadOnlyList<Place> From);
 
-    internal abstract record Place;
+    internal abstract record Place
+    {
+        /// <summary>What to call it in messages to the player.</summary>
+        public abstract string Description { get; }
+    }
 
     /// <summary>A plain web address, always https.</summary>
-    internal sealed record WebPlace(Uri Url) : Place;
+    internal sealed record WebPlace(Uri Url) : Place
+    {
+        public override string Description => Url.AbsoluteUri;
+    }
 
     /// <summary>
     /// A place this version of lunch can't use. It is kept so that the player can be
     /// told what was skipped.
     /// </summary>
-    internal sealed record UnknownPlace(string Type) : Place;
+    internal sealed record UnknownPlace(string Type) : Place
+    {
+        public override string Description => $"\"{Type}\"";
+    }
 }
