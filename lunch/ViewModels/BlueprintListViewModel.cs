@@ -11,9 +11,16 @@ using System.Threading.Tasks;
 
 namespace lunch.ViewModels
 {
-    /// <summary>The blueprints in the folder the player chose, and the packs on this PC.</summary>
+    /// <summary>
+    /// The blueprints from the git repo, or from a folder if the player chose one, and the packs
+    /// on this PC.
+    /// </summary>
     internal partial class BlueprintListViewModel(
-        IBlueprintSource source, InstalledPacks packs, Settings settings, EventLog eventLog) : ViewModelBase
+        IBlueprintSource folderSource,
+        IBlueprintSource repoSource,
+        InstalledPacks packs,
+        Settings settings,
+        EventLog eventLog) : ViewModelBase
     {
         private int latestListing;
         private string? installingId;
@@ -21,17 +28,30 @@ namespace lunch.ViewModels
         private int finishedInstalls;
         private IReadOnlyList<Pack> installed = [];
 
-        /// <summary>Null if the player hasn't chosen a folder yet.</summary>
+        /// <summary>The folder the player chose. Null means that the blueprints come from the repo.</summary>
         [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(Place))]
         private string? folder;
 
-        /// <summary>First the blueprints, then the installed packs that have none in this folder.</summary>
+        /// <summary>The address of the repo.</summary>
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(Place))]
+        private string? repo;
+
+        /// <summary>First the blueprints, then the installed packs that have none in this source.</summary>
         [ObservableProperty]
         private IReadOnlyList<BlueprintRowViewModel> blueprints = [];
 
         /// <summary>Why there are no blueprints, or null if there are.</summary>
         [ObservableProperty]
         private string? message;
+
+        /// <summary>What there is to know about the shown blueprints, or null if nothing.</summary>
+        [ObservableProperty]
+        private string? note;
+
+        /// <summary>Where the blueprints come from.</summary>
+        public string? Place => Folder ?? Repo;
 
         public async Task ChooseAsync(string chosenFolder)
         {
@@ -41,6 +61,14 @@ namespace lunch.ViewModels
 
         [RelayCommand]
         private Task LookAgain() => ListAsync();
+
+        /// <summary>Goes back from the chosen folder to the repo.</summary>
+        [RelayCommand]
+        private async Task UseRepo()
+        {
+            await settings.ChangeAsync(s => s with { BlueprintFolder = null });
+            await ListAsync();
+        }
 
         /// <summary>One at a time: all Install buttons are off until it is done.</summary>
         [RelayCommand]
@@ -83,13 +111,16 @@ namespace lunch.ViewModels
                 row.Progress = progress;
         }
 
-        /// <summary>Lists what is in the chosen folder now, and what is installed.</summary>
+        /// <summary>
+        /// Lists what is installed and what is in the source. What was in the repo last time is
+        /// shown while lunch looks for changes.
+        /// </summary>
         public async Task ListAsync()
         {
             // The player may choose another folder while a slow one is still being read.
             var listing = ++latestListing;
 
-            var chosen = (await settings.ReadAsync()).BlueprintFolder;
+            var values = await settings.ReadAsync();
 
             if (listing != latestListing)
                 return;
@@ -110,48 +141,63 @@ namespace lunch.ViewModels
 
             installed = onDisk;
 
-            // Installed packs don't have to wait for the folder, or need it at all.
-            Folder = chosen;
+            // Installed packs don't have to wait for the source, or need it at all.
+            Folder = values.BlueprintFolder;
+            Repo = GitSource.AddressIn(values);
             Blueprints = ToRows([]);
-
-            if (chosen is null)
-            {
-                Message = "Choose the folder that your blueprints are in.";
-                return;
-            }
-
             Message = "Looking for blueprints...";
+            Note = null;
+
+            var source = Folder is null ? repoSource : folderSource;
 
             try
             {
+                var known = await source.ListKnownAsync();
+
+                if (listing != latestListing)
+                    return;
+
+                if (known is { Blueprints.Count: > 0 })
+                {
+                    Blueprints = ToRows(known.Blueprints);
+                    Message = null;
+                    Note = "Looking for changes...";
+                }
+
                 var found = await source.ListAsync();
 
                 if (listing == latestListing)
-                    Show(found, chosen);
+                    Show(found);
             }
             catch (SourceUnavailableException e)
             {
                 if (listing != latestListing)
                     return;
 
+                Blueprints = ToRows([]);
                 Message = e.Message;
+                Note = null;
                 eventLog.Problem(e.Message);
             }
         }
 
-        private void Show(IReadOnlyList<ListedBlueprint> found, string chosen)
+        private void Show(SourceListing found)
         {
-            Blueprints = ToRows(found);
+            Blueprints = ToRows(found.Blueprints);
             Message = null;
+            Note = found.Note;
 
-            if (found.Count == 0)
+            if (found.Blueprints.Count == 0)
             {
-                Message = $"There are no blueprints in \"{chosen}\". Choose a folder that has a folder named "
-                    + $"\"{FolderSource.BlueprintsFolderName}\" in it, with one folder for each blueprint.";
+                Message = Folder is null
+                    ? $"There are no blueprints in {Repo} yet. They appear here once its owner adds a folder "
+                        + $"named \"{FolderSource.BlueprintsFolderName}\", with one folder for each blueprint."
+                    : $"There are no blueprints in \"{Folder}\". Choose a folder that has a folder named "
+                        + $"\"{FolderSource.BlueprintsFolderName}\" in it, with one folder for each blueprint.";
                 eventLog.Warning(Message);
             }
 
-            foreach (var broken in found.OfType<BrokenBlueprint>())
+            foreach (var broken in found.Blueprints.OfType<BrokenBlueprint>())
                 eventLog.Warning(broken.Problem, pack: broken.Id);
         }
 

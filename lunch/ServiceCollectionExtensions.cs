@@ -31,7 +31,12 @@ namespace lunch
                     provider.GetRequiredService<EventLog>()))
                 .AddSingleton<RunOnUiThread>(action => Dispatcher.UIThread.Post(action))
                 .AddSingleton<EventLogViewModel>()
-                .AddSingleton<IBlueprintSource, FolderSource>()
+                .AddSingleton<FolderSource>()
+                .AddSingleton(provider => new GitSource(
+                    Path.Combine(LunchFolder, "sources"),
+                    provider.GetRequiredService<Settings>(),
+                    provider.GetRequiredService<Network>(),
+                    provider.GetRequiredService<EventLog>()))
                 .AddSingleton(_ => new Network())
                 .AddSingleton<IPlaceHandler, WebHandler>()
                 .AddSingleton(provider => new NearbyFolders(
@@ -51,7 +56,12 @@ namespace lunch
                     LunchFolder,
                     provider.GetRequiredService<EventLog>(),
                     provider.GetRequiredService<Downloads>()))
-                .AddSingleton<BlueprintListViewModel>()
+                .AddSingleton(provider => new BlueprintListViewModel(
+                    provider.GetRequiredService<FolderSource>(),
+                    provider.GetRequiredService<GitSource>(),
+                    provider.GetRequiredService<InstalledPacks>(),
+                    provider.GetRequiredService<Settings>(),
+                    provider.GetRequiredService<EventLog>()))
                 .AddTransient<MainWindowViewModel>();
         }
 

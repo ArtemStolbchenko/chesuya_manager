@@ -54,7 +54,7 @@ namespace lunch.Tests.Downloading
         [InlineData("lunch/packs/other/versions/1.20.1/1.20.1.jar")]
         [InlineData("lunch/shared/libraries/org/a/1/a-1.jar")]
         [InlineData("lunch/shared/java/bin/java.dll")]
-        [InlineData("lunch/sources/chesuya/blueprints/chesuya/files/mods/a.jar")]
+        [InlineData("lunch/sources/1a2b/3c4d/blueprints/chesuya/files/mods/a.jar")]
         [InlineData("appdata/.minecraft/mods/a.jar")]
         [InlineData("appdata/.minecraft/libraries/org/a/1/a-1.jar")]
         [InlineData("appdata/.minecraft/runtime/java-runtime-gamma/windows-x64/java-runtime-gamma/bin/java.exe")]
@@ -129,8 +129,9 @@ namespace lunch.Tests.Downloading
         }
 
         [Fact]
-        public async Task Worlds_and_other_files_of_the_player_are_not_read()
+        public async Task Worlds_and_other_files_that_no_pack_needs_are_not_read()
         {
+            Create("lunch/sources/1a2b/git/objects/pack/a.pack", "d");
             Create("appdata/.minecraft/saves/World/datapacks/a.zip", "a");
             Create("appdata/.minecraft/logs/old.zip", "b");
             Create("appdata/.minecraft/launcher_accounts.json", "c");

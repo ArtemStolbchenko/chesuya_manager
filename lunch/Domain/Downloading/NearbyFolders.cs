@@ -3,6 +3,7 @@ using lunch.Persistence;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
 
@@ -35,8 +36,9 @@ namespace lunch.Models.Downloading
             {
                 new(Path.Combine(lunchFolder, "shared"), true),
                 new(Path.Combine(lunchFolder, "packs"), false),
-                new(Path.Combine(lunchFolder, "sources"), true),
             };
+
+            folders.AddRange(ListSources(troubles));
 
             if ((await settings.ReadAsync().ConfigureAwait(false)).BlueprintFolder is { } blueprints)
                 folders.Add(new(Path.Combine(blueprints, FolderSource.BlueprintsFolderName), true));
@@ -44,6 +46,35 @@ namespace lunch.Models.Downloading
             folders.AddRange(ListXmcl(troubles));
             folders.Add(new(Path.Combine(appData, ".minecraft"), false));
             return folders;
+        }
+
+        /// <summary>
+        /// Only the blueprints in the copies of repos. Git's own files are left alone, because
+        /// reading them can get in the way of fetching.
+        /// </summary>
+        private List<NearbyFolder> ListSources(ICollection<string> troubles)
+        {
+            var sources = Path.Combine(lunchFolder, "sources");
+
+            try
+            {
+                return
+                [
+                    .. from source in Directory.GetDirectories(sources)
+                       from copy in Directory.GetDirectories(source)
+                       select new NearbyFolder(Path.Combine(copy, FolderSource.BlueprintsFolderName), true),
+                ];
+            }
+            catch (DirectoryNotFoundException)
+            {
+                // Nothing was fetched yet.
+                return [];
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                troubles.Add($"{sources}: {e.Message}");
+                return [];
+            }
         }
 
         private IEnumerable<NearbyFolder> ListXmcl(ICollection<string> troubles)

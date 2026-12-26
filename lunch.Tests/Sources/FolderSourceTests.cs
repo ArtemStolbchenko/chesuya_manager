@@ -77,7 +77,7 @@ namespace lunch.Tests.Sources
         }
 
         [Fact]
-        public async Task No_chosen_folder_gives_an_empty_list() => Assert.Empty(await source.ListAsync());
+        public async Task No_chosen_folder_gives_an_empty_list() => Assert.Empty((await source.ListAsync()).Blueprints);
 
         [Fact]
         public async Task Missing_folder_is_named_in_the_message()
@@ -115,7 +115,7 @@ namespace lunch.Tests.Sources
         private async Task<IReadOnlyList<ListedBlueprint>> ListAsync(string chosen)
         {
             await settings.ChangeAsync(s => s with { BlueprintFolder = chosen });
-            return await source.ListAsync();
+            return (await source.ListAsync()).Blueprints;
         }
 
         private void Write(string id, string json) =>

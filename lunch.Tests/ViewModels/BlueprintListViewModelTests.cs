@@ -22,6 +22,7 @@ namespace lunch.Tests.ViewModels
         private readonly EventLog log;
         private readonly ConcurrentQueue<LogEvent> reported = [];
         private readonly FakeSource source = new();
+        private readonly FakeSource repo = new();
         private readonly FakePlaces places = new();
         private Settings settings;
         private BlueprintListViewModel window;
@@ -41,13 +42,68 @@ namespace lunch.Tests.ViewModels
         }
 
         [Fact]
-        public async Task First_start_asks_for_a_folder()
+        public async Task First_start_shows_the_repo()
         {
+            repo.Answer = () => Task.FromResult(List(Usable("a")));
+
             await window.ListAsync();
 
             Assert.Null(window.Folder);
-            Assert.Contains("Choose the folder", window.Message);
+            Assert.Equal(GitSource.UsualAddress, window.Place);
+            Assert.Equal("a", Assert.Single(window.Blueprints).Id);
+            Assert.Null(window.Message);
             Assert.Empty(reported);
+        }
+
+        [Fact]
+        public async Task Empty_repo_says_so()
+        {
+            await window.ListAsync();
+
+            Assert.Contains($"no blueprints in {GitSource.UsualAddress} yet", window.Message);
+            Assert.Equal(EventLevel.Warning, Assert.Single(reported).Level);
+        }
+
+        [Fact]
+        public async Task Known_blueprints_are_shown_while_the_repo_is_checked()
+        {
+            var slow = new TaskCompletionSource<IReadOnlyList<ListedBlueprint>>();
+            var asked = new TaskCompletionSource();
+            repo.Known = new SourceListing(List(Usable("old")));
+            repo.Note = "Three days old.";
+            repo.Answer = () =>
+            {
+                asked.SetResult();
+                return slow.Task;
+            };
+
+            var listing = window.ListAsync();
+            await asked.Task;
+
+            Assert.True(Assert.Single(window.Blueprints, row => row.Id == "old").CanInstall);
+            Assert.Contains("Looking for changes", window.Note);
+            Assert.Null(window.Message);
+
+            slow.SetResult(List(Usable("new")));
+            await listing;
+
+            Assert.Equal("new", Assert.Single(window.Blueprints).Id);
+            Assert.Equal("Three days old.", window.Note);
+        }
+
+        [Fact]
+        public async Task Player_can_go_back_from_a_folder_to_the_repo()
+        {
+            repo.Answer = () => Task.FromResult(List(Usable("from-repo")));
+            source.Answer = () => Task.FromResult(List(Usable("from-folder")));
+
+            await window.ChooseAsync("/packs");
+            Assert.Equal("from-folder", Assert.Single(window.Blueprints).Id);
+            Assert.Equal("/packs", window.Place);
+
+            await window.UseRepoCommand.ExecuteAsync(null);
+            Assert.Equal("from-repo", Assert.Single(window.Blueprints).Id);
+            Assert.Null((await settings.ReadAsync()).BlueprintFolder);
         }
 
         [Fact]
@@ -234,7 +290,7 @@ namespace lunch.Tests.ViewModels
         {
             var started = new Settings(Path.Combine(root, "settings.json"), log);
             var packs = new InstalledPacks(root, log, new Downloads([places], log, Path.Combine(root, "downloads")));
-            return (started, new BlueprintListViewModel(source, packs, started, log));
+            return (started, new BlueprintListViewModel(source, repo, packs, started, log));
         }
 
         private static IReadOnlyList<ListedBlueprint> List(params ListedBlueprint[] blueprints) => blueprints;
@@ -245,7 +301,13 @@ namespace lunch.Tests.ViewModels
 
             public bool NeedsInternet => false;
 
-            public Task<IReadOnlyList<ListedBlueprint>> ListAsync() => Answer();
+            public SourceListing? Known { get; set; }
+
+            public string? Note { get; set; }
+
+            public Task<SourceListing?> ListKnownAsync() => Task.FromResult(Known);
+
+            public async Task<SourceListing> ListAsync() => new(await Answer(), Note);
         }
     }
 }
