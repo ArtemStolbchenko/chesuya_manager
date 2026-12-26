@@ -11,16 +11,25 @@ namespace lunch.Models.Games
     /// <param name="run">Replaces <see cref="StartCommand.RunHiddenAsync"/> in tests.</param>
     internal sealed class NeoForge(Func<StartCommand, Task<ToolResult>>? run = null) : ILoaderInstaller
     {
+        public const string LoaderType = "neoforge";
+
         private const string Minecraft = "1.20.1";
 
         private readonly Func<StartCommand, Task<ToolResult>> run = run ?? (command => command.RunHiddenAsync());
 
-        public string Type => "neoforge";
+        public string Type => LoaderType;
 
         public string? WhyRefused(string minecraftVersion) => minecraftVersion == Minecraft
             ? null
             : $"This version of lunch can only install NeoForge for Minecraft {Minecraft}, and the pack uses "
                 + $"{minecraftVersion}. Get a newer lunch and try again.";
+
+        public Uri InstallerAddress(string minecraftVersion, string loaderVersion)
+        {
+            var version = Uri.EscapeDataString($"{minecraftVersion}-{loaderVersion}");
+            return new Uri(
+                $"https://maven.neoforged.net/releases/net/neoforged/forge/{version}/forge-{version}-installer.jar");
+        }
 
         public LoaderPlan Read(LoaderFolders folders, string loaderVersion, VersionFile minecraft)
         {

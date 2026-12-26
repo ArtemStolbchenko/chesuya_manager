@@ -1,4 +1,5 @@
 ﻿using Avalonia.Threading;
+using lunch.Models.Creating;
 using lunch.Models.Downloading;
 using lunch.Models.Events;
 using lunch.Models.Games;
@@ -70,6 +71,10 @@ namespace lunch
                     provider.GetRequiredService<InstalledPacks>(),
                     provider.GetRequiredService<Settings>(),
                     provider.GetRequiredService<EventLog>()))
+                .AddSingleton<Modrinth>()
+                .AddSingleton<OfficialVersions>()
+                .AddSingleton<BlueprintMaker>()
+                .AddSingleton<NewBlueprintViewModel>()
                 .AddTransient<MainWindowViewModel>();
         }
 

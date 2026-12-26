@@ -20,9 +20,15 @@ namespace lunch.ViewModels
         public string StatusMessage { get; set; } = "Ready";
         public EventLogViewModel EventLog { get; }
         public BlueprintListViewModel Blueprints { get; }
+        public NewBlueprintViewModel NewBlueprint { get; }
 
-        public MainWindowViewModel(EventLogViewModel eventLog, BlueprintListViewModel blueprints, Settings settings)
+        public MainWindowViewModel(
+            EventLogViewModel eventLog,
+            BlueprintListViewModel blueprints,
+            NewBlueprintViewModel newBlueprint,
+            Settings settings)
         {
+            NewBlueprint = newBlueprint;
             EventLog = eventLog;
             Blueprints = blueprints;
             this.settings = settings;
