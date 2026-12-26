@@ -268,6 +268,7 @@ importing, exporting to a folder, and installing from a full copy.
     pack.json         versions, hashes, and which files came from the blueprint
     versions\         this pack's Minecraft jar and loader
     game\             mods, config, worlds and everything else
+    update\           only during an update: the old files, to put back if it fails
 ```
 
 lunch never writes to `.minecraft` or to XMCL's folders.

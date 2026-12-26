@@ -4,13 +4,13 @@
 
 **Blocked by:** 06 (Install mods from web addresses)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Tested at:** updating an installed pack
 
-- [ ] Every row of the table has a test, except the Minecraft and loader row, which ticket 14 covers. Until then, an update that needs it is refused with a clear message.
-- [ ] Mods, shader packs and texture packs that the player added are kept. Those that came from the blueprint are added, replaced or removed.
-- [ ] A changed setting is replaced only if the player didn't touch that file. `options.txt` is never touched after the first install.
-- [ ] If a new blueprint file would overwrite a file the player added, the player's file stays and a warning says so.
-- [ ] If the update fails, a file is in use, or lunch is closed halfway, the pack is exactly as it was.
-- [ ] Updates are never forced.
+- [x] Every row of the table has a test, except the Minecraft and loader row, which ticket 14 covers. Until then, an update that needs it is refused with a clear message.
+- [x] Mods, shader packs and texture packs that the player added are kept. Those that came from the blueprint are added, replaced or removed.
+- [x] A changed setting is replaced only if the player didn't touch that file. `options.txt` is never touched after the first install.
+- [x] If a new blueprint file would overwrite a file the player added, the player's file stays and a warning says so.
+- [x] If the update fails, a file is in use, or lunch is closed halfway, the pack is exactly as it was.
+- [x] Updates are never forced.

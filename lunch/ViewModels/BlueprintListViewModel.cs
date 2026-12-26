@@ -70,22 +70,30 @@ namespace lunch.ViewModels
             await ListAsync();
         }
 
-        /// <summary>One at a time: all Install buttons are off until it is done.</summary>
+        /// <summary>
+        /// Installs a blueprint, or updates the pack if it is installed already. One at a time: all
+        /// Install and Update buttons are off until it is done.
+        /// </summary>
         [RelayCommand]
         private async Task Install(BlueprintRowViewModel row)
         {
-            if (!row.CanInstall)
+            if (!row.CanInstall && !row.CanUpdate)
                 return;
 
             installingId = row.Id;
             row.IsInstalling = true;
 
             // Progress brings every report back to the UI thread.
-            var pack = await packs.InstallAsync(row.Usable!, new Progress<InstallProgress>(ShowProgress));
+            var progress = new Progress<InstallProgress>(ShowProgress);
+            var pack = row.IsInstalled
+                ? await packs.UpdateAsync(row.Usable!, progress)
+                : await packs.InstallAsync(row.Usable!, progress);
 
             installingId = null;
             installProgress = null;
             finishedInstalls++;
+
+            installed = installed.Where(p => !HasId(row, p.Id)).ToList();
 
             if (pack is not null)
                 installed = [.. installed, pack];
@@ -96,6 +104,24 @@ namespace lunch.ViewModels
                 current.IsInstalling = false;
                 current.Progress = null;
                 current.Pack = pack;
+            }
+
+            await FindUpdatesAsync();
+        }
+
+        /// <summary>Compares the shown packs with their blueprints.</summary>
+        private async Task FindUpdatesAsync()
+        {
+            foreach (var row in Blueprints)
+            {
+                if (row is not { Usable: { } blueprint, Pack: { } pack })
+                    continue;
+
+                var hasUpdate = await packs.HasUpdateAsync(blueprint, pack);
+
+                // It may have been updated in the meantime.
+                if (row.Pack == pack)
+                    row.HasUpdate = hasUpdate;
             }
         }
 
@@ -162,12 +188,16 @@ namespace lunch.ViewModels
                     Blueprints = ToRows(known.Blueprints);
                     Message = null;
                     Note = "Looking for changes...";
+                    await FindUpdatesAsync();
                 }
 
                 var found = await source.ListAsync();
 
                 if (listing == latestListing)
+                {
                     Show(found);
+                    await FindUpdatesAsync();
+                }
             }
             catch (SourceUnavailableException e)
             {

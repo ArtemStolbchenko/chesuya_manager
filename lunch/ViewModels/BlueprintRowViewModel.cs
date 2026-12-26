@@ -13,11 +13,18 @@ namespace lunch.ViewModels
         /// <summary>Null if it isn't installed.</summary>
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(Name), nameof(Problem), nameof(IsInstalled), nameof(CanInstall))]
+        [NotifyPropertyChangedFor(nameof(CanUpdate), nameof(IsUpToDate), nameof(InstallingText))]
         private Pack? pack;
 
+        /// <summary>Also true while it is being updated.</summary>
         [ObservableProperty]
-        [NotifyPropertyChangedFor(nameof(CanInstall))]
+        [NotifyPropertyChangedFor(nameof(CanInstall), nameof(CanUpdate), nameof(IsUpToDate))]
         private bool isInstalling;
+
+        /// <summary>Whether the blueprint changed since the pack was installed or updated.</summary>
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(CanUpdate), nameof(IsUpToDate))]
+        private bool hasUpdate;
 
         /// <summary>Null if nothing is being downloaded.</summary>
         [ObservableProperty]
@@ -42,10 +49,17 @@ namespace lunch.ViewModels
         public string InstallingText => Progress switch
         {
             { IsMinecraft: true } p => $"Getting Minecraft, {p.Finished} of {p.Total} files ready",
-            { } p => $"Installing, {p.Finished} of {p.Total} files downloaded",
-            null => "Installing...",
+            { } p => $"{Doing}, {p.Finished} of {p.Total} files downloaded",
+            null => $"{Doing}...",
         };
 
         public bool CanInstall => Usable is not null && Pack is null && !IsInstalling;
+
+        public bool CanUpdate => Usable is not null && IsInstalled && HasUpdate && !IsInstalling;
+
+        /// <summary>Installed, and nothing to do as far as lunch knows.</summary>
+        public bool IsUpToDate => IsInstalled && !HasUpdate && !IsInstalling;
+
+        private string Doing => IsInstalled ? "Updating" : "Installing";
     }
 }

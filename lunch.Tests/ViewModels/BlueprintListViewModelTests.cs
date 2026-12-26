@@ -251,6 +251,30 @@ namespace lunch.Tests.ViewModels
         }
 
         [Fact]
+        public async Task Changed_blueprint_offers_an_update_and_never_forces_it()
+        {
+            repo.Answer = () => Task.FromResult(List(Usable("a"), Usable("b")));
+            await window.ListAsync();
+            await window.InstallCommand.ExecuteAsync(window.Blueprints[0]);
+            Assert.Equal((true, false), (window.Blueprints[0].IsUpToDate, window.Blueprints[0].CanUpdate));
+
+            var file = Path.Combine(root, "source", "a", "files", "mods", "new.jar");
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, "abc");
+            await window.ListAsync();
+
+            Assert.Equal([true, false], window.Blueprints.Select(row => row.CanUpdate));
+            Assert.False(window.Blueprints[0].IsUpToDate);
+            var installed = Path.Combine(root, "packs", "a", "game", "mods", "new.jar");
+            Assert.False(File.Exists(installed));
+
+            await window.InstallCommand.ExecuteAsync(window.Blueprints[0]);
+
+            Assert.True(File.Exists(installed));
+            Assert.Equal((true, false), (window.Blueprints[0].IsUpToDate, window.Blueprints[0].CanUpdate));
+        }
+
+        [Fact]
         public async Task Pack_without_Minecraft_is_not_called_installed()
         {
             source.Answer = () => Task.FromResult(List(Usable("a")));
