@@ -28,12 +28,13 @@ without having seen it pass.
 - `lunch/Domain/Events`: the event log. Report what lunch does and what goes wrong
   through `EventLog`, not the console
 - `lunch/Domain/Sources`: where blueprints come from. Each kind implements
-  `IBlueprintSource`, like `FolderSource`
+  `IBlueprintSource`: `FolderSource`, and `GitSource` for a repo on GitHub
 - `lunch/Domain/Packs`: the installed packs, and installing one from a blueprint
 - `lunch/Domain/Downloading`: `Downloads` gets a file by its hash from a list of
   places, and does the time limits, retries and resuming. Each kind of place has an
   `IPlaceHandler`, like `WebHandler`
-- `lunch/Domain/Internet`: `Network`, the only code that may open a connection. A
+- `lunch/Domain/Internet`: `Network`, the only code that may open a connection, and
+  `GitCopy`, the copy of a git repo that it fetches into. A
   test fails if other code uses `System.Net` or `LibGit2Sharp`
 - `lunch/Domain/Players`: what counts as a valid username
 - `lunch/Persistence`: `Settings`, what lunch remembers between starts. To remember
