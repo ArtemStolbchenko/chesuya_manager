@@ -25,6 +25,8 @@ without having seen it pass.
 ## Layout
 
 - `lunch/Domain/Blueprints`: reads and checks a blueprint folder
+- `lunch/Domain/Events`: the event log. Report what lunch does and what goes wrong
+  through `EventLog`, not the console
 - `lunch/Domain/Sources`: where a modpack comes from (`Github`, `Folder`, ...)
 - `lunch/Domain/Data`: the input each source needs (`*Prerequisites`)
 - `lunch/Domain/Modpacks`: services that pick a source and load a modpack
