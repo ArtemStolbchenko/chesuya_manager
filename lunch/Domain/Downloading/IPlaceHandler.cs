@@ -1,5 +1,6 @@
 using lunch.Models.Blueprints;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace lunch.Models.Downloading
@@ -17,8 +18,14 @@ namespace lunch.Models.Downloading
 
         /// <summary>
         /// Starts fetching. Any exception means that this place failed. Players see its message
-        /// as the reason, so it has to be a full sentence.
+        /// as the reason, so it has to be a full sentence. Only a
+        /// <see cref="Internet.NetworkException"/> that says so is tried again.
         /// </summary>
-        Task<Stream> OpenAsync(Place place);
+        /// <param name="start">
+        /// How many bytes are already there. A place that can't skip them gives the whole file.
+        /// </param>
+        /// <returns>The content, and whether it continues at <paramref name="start"/>.</returns>
+        Task<(Stream Content, bool Continues)> OpenAsync(
+            Place place, long start, CancellationToken cancellation);
     }
 }

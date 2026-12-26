@@ -59,7 +59,7 @@ namespace lunch.Tests.Downloading
             await FetchAsync(FakePlaces.At(failing), FakePlaces.At("good"));
 
             Assert.Equal("abc", File.ReadAllText(target));
-            Assert.Equal([failing, "good"], places.Asked);
+            Assert.Equal([failing, "good"], places.Asked.Distinct());
             var warning = Assert.Single(reported);
             Assert.Equal(
                 (EventLevel.Warning, "chesuya", "mods/a.jar"), (warning.Level, warning.Pack, warning.File));
@@ -93,7 +93,7 @@ namespace lunch.Tests.Downloading
 
             Assert.Contains("because there is no internet", failure.Message.Split('\n')[0]);
             Assert.Contains("- https://test/good: Not tried", failure.Message);
-            Assert.Equal(["offline"], places.Asked);
+            Assert.Equal(["offline"], places.Asked.Distinct());
         }
 
         [Fact]
@@ -108,7 +108,8 @@ namespace lunch.Tests.Downloading
         }
 
         private Task FetchAsync(params Place[] from) =>
-            new Downloads([places], log).FetchAsync(new LockedFile(Abc, from), target, "mods/a.jar", "chesuya");
+            new Downloads([places], log, Path.Combine(root, "kept"), FakePlaces.Quick).FetchAsync(
+                new LockedFile(Abc, from), target, "mods/a.jar", "chesuya");
 
         /// <summary>Gives the start of the right file, and then loses the connection.</summary>
         private sealed class CutOff() : MemoryStream("ab"u8.ToArray())

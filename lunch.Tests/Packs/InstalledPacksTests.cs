@@ -39,7 +39,7 @@ namespace lunch.Tests.Packs
             blueprintFolder = Path.Combine(root, "source", "chesuya");
             log = new EventLog(Path.Combine(root, "events.jsonl"));
             log.Reported += reported.Enqueue;
-            downloads = new Downloads([places], log);
+            downloads = new Downloads([places], log, Path.Combine(root, "kept"), FakePlaces.Quick);
             minecraft = new FakeMinecraft(places);
             version = minecraft.Publish();
             gameFiles = minecraft.Files(lunchFolder, downloads, log);
@@ -166,8 +166,8 @@ namespace lunch.Tests.Packs
             Assert.Equal(
                 [new("mods/c.jar", Abc), new("shaderpacks/deep/d.zip", Empty)],
                 pack.Record.Files.TakeLast(2));
-            Assert.Equal((new(0, 8, true), new(2, 2)), (progress.All.First(), progress.All.Last()));
-            Assert.Contains(new InstallProgress(8, 8, true), progress.All);
+            Assert.Equal((new(0, 2), new(8, 8, true)), (progress.All.First(), progress.All.Last()));
+            Assert.Contains(new InstallProgress(2, 2), progress.All);
             Assert.Equal(EventLevel.Info, Assert.Single(reported).Level);
             AssertNothingUnfinished();
         }
@@ -239,10 +239,70 @@ namespace lunch.Tests.Packs
         }
 
         [Fact]
+        public async Task Trying_again_only_fetches_what_was_missing()
+        {
+            places.Files["c"] = "abc";
+            places.Answers["d"] = () =>
+            {
+                // Fails only after the other file is done.
+                SpinWait.SpinUntil(
+                    () => Directory.EnumerateFiles(lunchFolder, "c.jar", SearchOption.AllDirectories).Any(),
+                    TimeSpan.FromSeconds(10));
+                throw new IOException("Server down.");
+            };
+            var blueprint = WithDownloads(new("mods/c.jar", From("c", Abc)), new("mods/d.jar", From("d", Empty)));
+            var packs = new InstalledPacks(lunchFolder, log, downloads, gameFiles);
+            Assert.Null(await packs.InstallAsync(blueprint));
+
+            places.Answers.Clear();
+            places.Files["d"] = "";
+            places.Asked.Clear();
+            var pack = await packs.InstallAsync(blueprint);
+
+            Assert.Contains("d", places.Asked);
+            Assert.DoesNotContain("c", places.Asked);
+            Assert.Equal("abc", File.ReadAllText(Path.Combine(pack!.GameFolder, "mods", "c.jar")));
+            Assert.False(File.Exists(Path.Combine(pack.Folder, "downloads.json")));
+            Assert.Empty(FilesIn(Path.Combine(root, "kept")));
+        }
+
+        [Fact]
+        public async Task Downloads_are_kept_if_the_install_fails_after_them()
+        {
+            places.Files["c"] = "abc";
+            var packs = new InstalledPacks(lunchFolder, log, downloads, gameFiles, path => Path.GetFileName(path) == "pack.json"
+                ? new FullDisk(path)
+                : File.Create(path));
+
+            Assert.Null(await packs.InstallAsync(WithDownloads(new Download("mods/c.jar", From("c", Abc)))));
+
+            Assert.Equal([Abc], FilesIn(Path.Combine(root, "kept")));
+        }
+
+        [Fact]
+        public async Task Downloads_of_an_install_that_was_cut_off_are_used_by_the_next_one()
+        {
+            var game = Path.Combine(lunchFolder, "unfinished", "crashed", "game", "mods");
+            Directory.CreateDirectory(game);
+            File.WriteAllText(Path.Combine(game, "c.jar"), "abc");
+            File.WriteAllText(
+                Path.Combine(lunchFolder, "unfinished", "crashed", "downloads.json"),
+                $$"""[{ "path": "mods/c.jar", "sha1": "{{Abc}}" }, { "path": "mods/d.jar", "sha1": "{{Empty}}" }]""");
+            var packs = new InstalledPacks(lunchFolder, log, downloads, gameFiles);
+
+            await packs.CleanUpAsync();
+
+            AssertNothingUnfinished();
+            Assert.NotNull(await packs.InstallAsync(WithDownloads(new Download("mods/e.jar", From("e", Abc)))));
+            Assert.DoesNotContain("e", places.Asked);
+        }
+
+        [Fact]
         public async Task Full_disk_while_downloading_stops_the_install()
         {
             places.Files["c"] = "abc";
-            var full = new Downloads([places], log, path => new FullDisk(path));
+            var full = new Downloads(
+                [places], log, Path.Combine(root, "kept"), FakePlaces.Quick, path => new FullDisk(path));
 
             await AssertFailsAsync(
                 new InstalledPacks(lunchFolder, log, full, gameFiles),

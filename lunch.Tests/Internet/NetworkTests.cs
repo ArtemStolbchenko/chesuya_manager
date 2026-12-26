@@ -20,21 +20,24 @@ namespace lunch.Tests.Internet
             using var network = Network(
                 () => new HttpResponseMessage { Content = new StringContent("abc") }, online: true);
 
-            using var reader = new StreamReader(await network.OpenAsync(Address));
+            using var reader = new StreamReader((await network.OpenAsync(Address)).Content);
 
             Assert.Equal("abc", await reader.ReadToEndAsync());
         }
 
         [Theory]
-        [InlineData(HttpStatusCode.NotFound, "no longer there")]
-        [InlineData(HttpStatusCode.ServiceUnavailable, "503")]
-        public async Task Refusal_says_what_the_server_answered(HttpStatusCode status, string reason)
+        [InlineData(HttpStatusCode.NotFound, "no longer there", false)]
+        [InlineData(HttpStatusCode.Forbidden, "403", false)]
+        [InlineData(HttpStatusCode.TooManyRequests, "429", true)]
+        [InlineData(HttpStatusCode.ServiceUnavailable, "503", true)]
+        public async Task Refusal_says_what_the_server_answered(HttpStatusCode status, string reason, bool mayPass)
         {
             using var network = Network(() => new HttpResponseMessage(status), online: false);
 
             var failure = await Assert.ThrowsAsync<NetworkException>(() => network.OpenAsync(Address));
 
             Assert.Contains(reason, failure.Message);
+            Assert.Equal(mayPass, failure.MayPass);
         }
 
         [Theory]

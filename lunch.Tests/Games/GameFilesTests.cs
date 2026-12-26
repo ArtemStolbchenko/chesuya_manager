@@ -31,7 +31,7 @@ namespace lunch.Tests.Games
             log = new EventLog(Path.Combine(root, "events.jsonl"));
             log.Reported += reported.Enqueue;
             minecraft = new FakeMinecraft(places);
-            downloads = new Downloads([places], log);
+            downloads = new Downloads([places], log, Path.Combine(root, "kept"), FakePlaces.Quick);
         }
 
         public void Dispose()
@@ -133,13 +133,33 @@ namespace lunch.Tests.Games
         public async Task Full_disk_leaves_nothing_half_prepared()
         {
             var version = minecraft.Publish();
-            var full = new Downloads([places], log, path => Path.GetFileName(path) == "1.20.1.jar"
-                ? throw new IOException("Disk full.")
-                : File.Create(path));
+            var full = new Downloads(
+                [places],
+                log,
+                Path.Combine(root, "kept"),
+                FakePlaces.Quick,
+                path => Path.GetFileName(path) == FakeMinecraft.Sha1("the game")
+                    ? new FullDisk(path)
+                    : File.Create(path));
 
             await Assert.ThrowsAsync<IOException>(() => minecraft.Files(root, full, log).PrepareAsync(version, folder));
 
             Assert.False(Directory.Exists(folder));
+        }
+
+        [Fact]
+        public async Task Trying_again_does_not_download_the_game_again()
+        {
+            var version = minecraft.Publish();
+            places.Files.Remove("modules");
+            await Assert.ThrowsAsync<DownloadFailedException>(() => PrepareAsync(version));
+            places.Files["modules"] = "java modules";
+            places.Asked.Clear();
+
+            await PrepareAsync(version);
+
+            Assert.DoesNotContain("client.jar", places.Asked);
+            Assert.Contains("modules", places.Asked);
         }
 
         [Fact]
@@ -228,5 +248,10 @@ namespace lunch.Tests.Games
                 .Order(StringComparer.Ordinal)
                 .ToArray()
             : [];
+
+        private sealed class FullDisk(string path) : FileStream(path, FileMode.Create)
+        {
+            public override void Write(ReadOnlySpan<byte> buffer) => throw new IOException("Disk full.");
+        }
     }
 }

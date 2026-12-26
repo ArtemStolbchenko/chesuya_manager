@@ -32,12 +32,18 @@ namespace lunch
                     provider.GetRequiredService<EventLog>()))
                 .AddSingleton<RunOnUiThread>(action => Dispatcher.UIThread.Post(action))
                 .AddSingleton<EventLogViewModel>()
-                .AddSingleton<IBlueprintSource, FolderSource>()
+                .AddSingleton<FolderSource>()
+                .AddSingleton(provider => new GitSource(
+                    Path.Combine(LunchFolder, "sources"),
+                    provider.GetRequiredService<Settings>(),
+                    provider.GetRequiredService<Network>(),
+                    provider.GetRequiredService<EventLog>()))
                 .AddSingleton(_ => new Network())
                 .AddSingleton<IPlaceHandler, WebHandler>()
                 .AddSingleton(provider => new Downloads(
                     provider.GetServices<IPlaceHandler>(),
-                    provider.GetRequiredService<EventLog>()))
+                    provider.GetRequiredService<EventLog>(),
+                    Path.Combine(LunchFolder, "downloads")))
                 .AddSingleton(provider => new GameFiles(
                     LunchFolder,
                     provider.GetRequiredService<Downloads>(),
@@ -47,7 +53,12 @@ namespace lunch
                     provider.GetRequiredService<EventLog>(),
                     provider.GetRequiredService<Downloads>(),
                     provider.GetRequiredService<GameFiles>()))
-                .AddSingleton<BlueprintListViewModel>()
+                .AddSingleton(provider => new BlueprintListViewModel(
+                    provider.GetRequiredService<FolderSource>(),
+                    provider.GetRequiredService<GitSource>(),
+                    provider.GetRequiredService<InstalledPacks>(),
+                    provider.GetRequiredService<Settings>(),
+                    provider.GetRequiredService<EventLog>()))
                 .AddTransient<MainWindowViewModel>();
         }
 

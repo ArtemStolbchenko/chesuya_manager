@@ -24,8 +24,8 @@ namespace lunch.Models.Packs
         public string? Problem => Record.HasMinecraft
             ? null
             : "This pack can't be played, because an older lunch installed it without Minecraft. Move its folder "
-                + $"\"{Folder}\" somewhere else, press Look again, and install it again. Any worlds you want to keep "
-                + "are in \"game\", \"saves\" in the folder you moved.";
+                + $"\"{Folder}\" somewhere else, press Look again, and install it again. Its worlds stay in the "
+                + "folder you moved, under \"game\\saves\".";
     }
 
     /// <summary>

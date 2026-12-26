@@ -2,6 +2,7 @@ using lunch.Models.Blueprints;
 using lunch.Models.Downloading;
 using lunch.Models.Events;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -30,8 +31,7 @@ namespace lunch.Models.Games
     {
         public const string JavaListFileName = "java.json";
 
-        // Minecraft is thousands of tiny files, which takes very long one by one.
-        private const int AtTheSameTime = 8;
+        private const int ChecksAtOnce = 8;
 
         private readonly string sharedFolder;
         private readonly Downloads downloads;
@@ -107,10 +107,12 @@ namespace lunch.Models.Games
             var javaListPath = Path.Combine(folder, JavaListFileName);
             await downloads.FetchAsync(javaList, javaListPath, "Mojang's list of Java's files", pack);
 
-            // Files get here first, so that the shared folders only ever hold complete, checked ones.
+            // Shared files get here first, so that a damaged one can be replaced in one step.
             var arriving = Directory.CreateDirectory(Path.Combine(folder, "arriving")).FullName;
             var assetIndexPath = Path.Combine(sharedFolder, "assets", "indexes", version.AssetIndex.Sha1 + ".json");
-            await ShareAsync(version.AssetIndex, assetIndexPath, "Minecraft's list of assets", pack, arriving);
+
+            if (!await IsSharedAsync(version.AssetIndex, assetIndexPath))
+                await ShareAsync(version.AssetIndex, assetIndexPath, "Minecraft's list of assets", pack, arriving);
 
             var wanted = Shared(version.Libraries, "libraries", "Library")
                 .Concat(Shared(MojangFiles.ReadAssets(assetIndexPath), "assets/objects", "Asset"))
@@ -127,19 +129,41 @@ namespace lunch.Models.Games
             }
 
             progress?.Invoke(0, total);
-            await downloads.FetchAsync(
-                version.Jar, Path.Combine(versionFolder, version.Id + ".jar"), $"Minecraft {version.Id}", pack);
+            var jarPath = Path.Combine(versionFolder, version.Id + ".jar");
+            await downloads.FetchAsync(version.Jar, jarPath, $"Minecraft {version.Id}", pack);
             FinishOne();
 
-            // After a failure this starts no new files, and waits for the ones that are under way.
-            await Parallel.ForEachAsync(
-                wanted,
-                new ParallelOptions { MaxDegreeOfParallelism = AtTheSameTime },
-                async (file, _) =>
-                {
-                    await ShareAsync(file.File, file.Target, file.Name, pack, arriving);
-                    FinishOne();
-                });
+            try
+            {
+                var missing = new ConcurrentQueue<(LockedFile File, string Target, string Name)>();
+
+                // Both stop everything after the first failure, and throw that one.
+                await Parallel.ForEachAsync(
+                    wanted,
+                    new ParallelOptions { MaxDegreeOfParallelism = ChecksAtOnce },
+                    async (file, stop) =>
+                    {
+                        if (await IsSharedAsync(file.File, file.Target, stop))
+                            FinishOne();
+                        else
+                            missing.Enqueue(file);
+                    });
+
+                // All at once, because Downloads has its own limit and works best that way.
+                await Parallel.ForEachAsync(
+                    missing,
+                    new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, missing.Count) },
+                    async (file, stop) =>
+                    {
+                        await ShareAsync(file.File, file.Target, file.Name, pack, arriving, stop);
+                        FinishOne();
+                    });
+            }
+            catch
+            {
+                downloads.Keep(jarPath, version.Jar.Sha1);
+                throw;
+            }
 
             Directory.Delete(arriving, recursive: true);
         }
@@ -148,27 +172,33 @@ namespace lunch.Models.Games
             IReadOnlyList<GameFile> files, string folder, string what) =>
             files.Select(f => (f.File, Path.Combine(sharedFolder, folder, f.Path), $"{what} {f.Path}"));
 
-        /// <summary>Makes sure that a shared file is there and undamaged.</summary>
-        private async Task ShareAsync(LockedFile file, string target, string name, string? pack, string arriving)
+        private static async Task<bool> IsSharedAsync(
+            LockedFile file, string target, CancellationToken cancellation = default)
         {
-            var exists = File.Exists(target);
+            if (!File.Exists(target))
+                return false;
 
-            if (exists && await HashAsync(target) == file.Sha1)
-                return;
+            await using var stream = File.OpenRead(target);
+            return Convert.ToHexStringLower(await SHA1.HashDataAsync(stream, cancellation)) == file.Sha1;
+        }
 
+        /// <summary>Fetches a shared file, and replaces the damaged one if there is one.</summary>
+        private async Task ShareAsync(
+            LockedFile file,
+            string target,
+            string name,
+            string? pack,
+            string arriving,
+            CancellationToken cancellation = default)
+        {
+            var wasDamaged = File.Exists(target);
             var arrived = Path.Combine(arriving, Guid.NewGuid().ToString("N"));
-            await downloads.FetchAsync(file, arrived, name, pack);
+            await downloads.FetchAsync(file, arrived, name, pack, cancellation);
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             await MoveIntoPlaceAsync(arrived, target);
 
-            if (exists)
+            if (wasDamaged)
                 eventLog.Warning($"{name} was damaged or changed, and was replaced with the right file.", pack, target);
-        }
-
-        private static async Task<string> HashAsync(string path)
-        {
-            await using var stream = File.OpenRead(path);
-            return Convert.ToHexStringLower(await SHA1.HashDataAsync(stream));
         }
 
         /// <summary>

@@ -3,8 +3,10 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace lunch.Models.Internet
@@ -16,6 +18,7 @@ namespace lunch.Models.Internet
     internal sealed class Network : IDisposable
     {
         private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(15);
+        private static readonly TimeSpan GitSilenceLimit = TimeSpan.FromSeconds(30);
         private static readonly TimeSpan OnlineCheckTimeout = TimeSpan.FromSeconds(5);
 
         // Two unrelated names, so that one that is blocked or gone doesn't look like no internet.
@@ -23,36 +26,55 @@ namespace lunch.Models.Internet
 
         private readonly HttpClient client;
         private readonly Func<Task<bool>> isOnline;
+        private readonly TimeSpan gitSilenceLimit;
 
         /// <param name="handler">Replaces the real connection in tests.</param>
         /// <param name="isOnline">Replaces the check for internet in tests.</param>
-        public Network(HttpMessageHandler? handler = null, Func<Task<bool>>? isOnline = null)
+        /// <param name="gitSilenceLimit">How long a git server may send nothing, shorter in tests.</param>
+        public Network(
+            HttpMessageHandler? handler = null, Func<Task<bool>>? isOnline = null, TimeSpan? gitSilenceLimit = null)
         {
             client = new HttpClient(handler ?? new SocketsHttpHandler { ConnectTimeout = ConnectTimeout });
 
             // Some servers refuse programs that don't say what they are.
             client.DefaultRequestHeaders.UserAgent.ParseAdd("lunch");
             this.isOnline = isOnline ?? IsOnlineAsync;
+            this.gitSilenceLimit = gitSilenceLimit ?? GitSilenceLimit;
         }
 
         /// <summary>
         /// Starts downloading an address. Reading the stream can still fail, if the connection
         /// is lost on the way.
         /// </summary>
+        /// <param name="start">How many bytes to skip, to continue a download that was cut off.</param>
+        /// <returns>
+        /// The content, and whether it continues at <paramref name="start"/>. Not every server can
+        /// do that. The others give the whole file.
+        /// </returns>
         /// <exception cref="NoInternetException">This PC has no internet.</exception>
         /// <exception cref="NetworkException">This address doesn't work.</exception>
-        public async Task<Stream> OpenAsync(Uri url)
+        public async Task<(Stream Content, bool Continues)> OpenAsync(
+            Uri url, long start = 0, CancellationToken cancellation = default)
         {
             try
             {
-                var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead)
-                    .ConfigureAwait(false);
+                var response = await SendAsync(url, start, cancellation).ConfigureAwait(false);
+
+                if (start > 0 && IsWrongPart(response, start))
+                {
+                    response.Dispose();
+                    response = await SendAsync(url, 0, cancellation).ConfigureAwait(false);
+                }
 
                 if (response.IsSuccessStatusCode)
-                    return await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
+                {
+                    return (
+                        await response.Content.ReadAsStreamAsync(cancellation).ConfigureAwait(false),
+                        response.StatusCode == HttpStatusCode.PartialContent);
+                }
 
                 using (response)
-                    throw new NetworkException(Describe(response));
+                    throw new NetworkException(Describe(response), mayPass: MayPass(response.StatusCode));
             }
             catch (HttpRequestException e)
             {
@@ -61,7 +83,7 @@ namespace lunch.Models.Internet
 
                 throw new NetworkException($"The server can't be reached. {e.Message}", e);
             }
-            catch (OperationCanceledException e)
+            catch (OperationCanceledException e) when (!cancellation.IsCancellationRequested)
             {
                 // HttpClient reports its own time limits this way.
                 if (!await isOnline().ConfigureAwait(false))
@@ -71,7 +93,68 @@ namespace lunch.Models.Internet
             }
         }
 
+        /// <summary>
+        /// Brings a copy of a git repo up to date, getting only what is new. Never asks for a
+        /// login.
+        /// </summary>
+        /// <exception cref="NoInternetException">This PC has no internet.</exception>
+        /// <exception cref="NetworkException">This repo can't be reached.</exception>
+        /// <exception cref="GitCopyDamagedException">The copy has to be deleted first.</exception>
+        public async Task FetchAsync(GitCopy copy, string address)
+        {
+            var lastSign = Environment.TickCount64;
+            var givenUp = false;
+
+            // Git has no time limits of its own, and a fetch that hangs can't be stopped from
+            // outside. It is left behind, and stops by itself if the server comes back.
+            var fetching = Task.Run(() => copy.Fetch(address, () =>
+            {
+                Volatile.Write(ref lastSign, Environment.TickCount64);
+                return !Volatile.Read(ref givenUp);
+            }));
+
+            try
+            {
+                while (await Task.WhenAny(fetching, Task.Delay(gitSilenceLimit / 10)).ConfigureAwait(false) != fetching)
+                {
+                    if (Environment.TickCount64 - Volatile.Read(ref lastSign) < gitSilenceLimit.TotalMilliseconds)
+                        continue;
+
+                    Volatile.Write(ref givenUp, true);
+                    throw new NetworkException("The server didn't answer in time.");
+                }
+
+                await fetching.ConfigureAwait(false);
+            }
+            catch (NetworkException e) when (e is not NoInternetException)
+            {
+                if (!await isOnline().ConfigureAwait(false))
+                    throw new NoInternetException(e);
+
+                throw;
+            }
+        }
+
         public void Dispose() => client.Dispose();
+
+        private async Task<HttpResponseMessage> SendAsync(Uri url, long start, CancellationToken cancellation)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, url);
+            if (start > 0)
+                request.Headers.Range = new RangeHeaderValue(start, null);
+
+            return await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellation)
+                .ConfigureAwait(false);
+        }
+
+        // Also when the server says that its file isn't longer than what is already there.
+        private static bool IsWrongPart(HttpResponseMessage response, long start) =>
+            response.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable
+            || (response.StatusCode == HttpStatusCode.PartialContent
+                && response.Content.Headers.ContentRange?.From != start);
+
+        private static bool MayPass(HttpStatusCode status) =>
+            status is HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests || (int)status >= 500;
 
         private static string Describe(HttpResponseMessage response)
         {
