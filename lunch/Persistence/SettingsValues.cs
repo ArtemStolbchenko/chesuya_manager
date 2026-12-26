@@ -24,5 +24,8 @@ namespace lunch.Persistence
                 username = value;
             }
         }
+
+        /// <summary>The folder that <c>FolderSource</c> lists, or null if none was chosen yet.</summary>
+        public string? BlueprintFolder { get; init; }
     }
 }

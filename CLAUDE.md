@@ -27,9 +27,8 @@ without having seen it pass.
 - `lunch/Domain/Blueprints`: reads and checks a blueprint folder
 - `lunch/Domain/Events`: the event log. Report what lunch does and what goes wrong
   through `EventLog`, not the console
-- `lunch/Domain/Sources`: where a modpack comes from (`Github`, `Folder`, ...)
-- `lunch/Domain/Data`: the input each source needs (`*Prerequisites`)
-- `lunch/Domain/Modpacks`: services that pick a source and load a modpack
+- `lunch/Domain/Sources`: where blueprints come from. Each kind implements
+  `IBlueprintSource`, like `FolderSource`
 - `lunch/Domain/Players`: what counts as a valid username
 - `lunch/Persistence`: `Settings`, what lunch remembers between starts. To remember
   something new, add a property to `SettingsValues`
@@ -41,11 +40,6 @@ without having seen it pass.
 ## Conventions
 
 - Files under `Domain/` use the namespace `lunch.Models.*`, not `lunch.Domain.*`.
-  `ModpackSourceService` finds sources by the string `lunch.Models.Sources`, so
-  renaming that namespace breaks lookup at runtime, not at compile time.
-- Sources are matched by name: `Foo` in `Domain/Sources` implements
-  `IInstanceSource<FooPrerequisites>`, and `FooPrerequisites` in `Domain/Data`
-  implements `IInstanceLoadPrerequisites`.
 - Register new services in `ServiceCollectionExtensions` and inject them through
   the constructor. Don't `new` them up inside other services.
 - Views use compiled bindings, so set `x:DataType`.

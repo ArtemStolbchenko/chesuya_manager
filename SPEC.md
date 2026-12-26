@@ -20,9 +20,6 @@ Not planned: Microsoft login, other operating systems, public distribution.
 - **Source**: where blueprints come from, such as a GitHub repo or a folder.
 - **Destination**: where an export goes, such as a folder or a GitHub repo.
 
-In the code today, `Modpack` is closest to a blueprint and `Installation` to a
-pack.
-
 ## Blueprint format
 
 A source holds one folder per blueprint:
@@ -288,11 +285,10 @@ Copies an existing setup into a new pack and leaves the original alone. If the
 jar is already on the PC and its hash is right, it is copied, not downloaded. An
 imported pack is local and gets no updates.
 
-- **XMCL** (`MinecraftX` in the code): `%APPDATA%\xmcl\root` holds the location
-  of XMCL's data folder. Each `instances\<name>\instance.json` there gives the
-  Minecraft and loader versions. `%APPDATA%\xmcl\instances.json` lists instances
+- **XMCL**: `%APPDATA%\xmcl\root` holds the location of XMCL's data folder. Each
+  `instances\<name>\instance.json` there gives the Minecraft and loader versions. `%APPDATA%\xmcl\instances.json` lists instances
   kept elsewhere. Some folders may be links, so copy what they point to.
-- **`.minecraft`** (`MinecraftRoot`): one folder can't show which version its
+- **`.minecraft`**: one folder can't show which version its
   mods are for, so read the launcher's profiles and let the player confirm.
 
 Worlds are copied by default, with an option to skip them.

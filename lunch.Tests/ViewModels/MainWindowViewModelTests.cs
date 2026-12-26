@@ -1,4 +1,5 @@
 using lunch.Models.Events;
+using lunch.Models.Sources;
 using lunch.Persistence;
 using lunch.ViewModels;
 using System;
@@ -62,7 +63,10 @@ namespace lunch.Tests.ViewModels
         private async Task RunAsync(Action<MainWindowViewModel> use)
         {
             using var settings = new Settings(Path.Combine(root, "settings.json"), log);
-            var window = new MainWindowViewModel(new EventLogViewModel(log, action => action()), settings);
+            var window = new MainWindowViewModel(
+                new EventLogViewModel(log, action => action()),
+                new BlueprintListViewModel(new FolderSource(settings), settings, log),
+                settings);
             await window.LoadAsync();
             use(window);
         }
