@@ -1,6 +1,7 @@
 using lunch.Models.Blueprints;
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Threading.Tasks;
 
 namespace lunch.Models.Games
@@ -49,12 +50,19 @@ namespace lunch.Models.Games
         string Libraries,
         string SharedLibraries,
         string SharedMappings,
-        string Work);
+        string Work)
+    {
+        /// <param name="path">With / between folders.</param>
+        public static string At(string folder, string path) =>
+            Path.Combine(folder, path.Replace('/', Path.DirectorySeparatorChar));
+    }
 
     /// <param name="Downloads">What has to be fetched first.</param>
     /// <param name="Packed">What has to be taken out of the installer.</param>
     /// <param name="Made">The full paths of the files that the steps make and the game may need.</param>
-    /// <param name="ClassPath">Full paths. Goes before Minecraft's own libraries.</param>
+    /// <param name="Libraries">
+    /// The class path, as paths inside the folder for libraries. Goes before Minecraft's own.
+    /// </param>
     /// <param name="JavaArguments">Goes after Minecraft's own, just like the other list.</param>
     internal sealed record LoaderPlan(
         LoaderFolders Folders,
@@ -62,7 +70,7 @@ namespace lunch.Models.Games
         IReadOnlyList<PackedFile> Packed,
         IReadOnlyList<LoaderStep> Steps,
         IReadOnlyList<string> Made,
-        IReadOnlyList<GameFile> Libraries,
+        IReadOnlyList<string> Libraries,
         string MainClass,
         IReadOnlyList<string> JavaArguments,
         IReadOnlyList<string> GameArguments);

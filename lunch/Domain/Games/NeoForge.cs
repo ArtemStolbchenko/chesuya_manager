@@ -25,9 +25,9 @@ namespace lunch.Models.Games
         public LoaderPlan Read(LoaderFolders folders, string loaderVersion, VersionFile minecraft)
         {
             var plan = InstallerJar.Read(folders, "NeoForge's installer", minecraft);
-            var own = $"net/neoforged/forge/{Minecraft}-{loaderVersion}/";
+            var changedGame = MavenPath.Of($"net.neoforged:forge:{Minecraft}-{loaderVersion}:client");
 
-            return plan.Libraries.Any(library => library.Path.StartsWith(own, StringComparison.Ordinal))
+            return plan.Made.Contains(LoaderFolders.At(folders.Libraries, changedGame))
                 ? plan
                 : throw new GameFilesException(
                     $"The blueprint says NeoForge {loaderVersion}, but its installer is for something else. Ask the "

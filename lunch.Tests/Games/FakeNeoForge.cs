@@ -53,8 +53,7 @@ namespace lunch.Tests.Games
                         sides: ["client"]),
                     Step(
                         "patcher",
-                        ["--left", "{MC_SRG}", "--right", "{BINPATCH}", "--output", "{PATCHED}"],
-                        outputs: new JsonObject { ["{PATCHED}"] = "{PATCHED_SHA}" })),
+                        ["--left", "{MC_SRG}", "--right", "{BINPATCH}", "--output", "{PATCHED}"])),
                 ["libraries"] = new JsonArray(
                     Library("org/tools/tools/1/tools-1.jar", Program("org.tools.Main")),
                     Library("org/tools/patcher/1/patcher-1.jar", Program("org.tools.Patcher")),
@@ -74,9 +73,7 @@ namespace lunch.Tests.Games
                     ["game"] = new JsonArray("--launchTarget", "forgeclient"),
                 },
                 ["libraries"] = new JsonArray(
-                    Library("org/loader/boot/2/boot-2.jar", "boot"),
-                    Packed($"{Own}-universal.jar", "the loader"),
-                    Packed($"{Own}-client.jar", Patched, isPacked: false)),
+                    Library("org/loader/boot/2/boot-2.jar", "boot")),
             };
         }
 
@@ -97,6 +94,7 @@ namespace lunch.Tests.Games
 
         public ToolResult Result { get; set; } = new(0, "");
 
+        /// <summary>The files in the installer.</summary>
         private Dictionary<string, byte[]> Entries { get; } = new() { ["data/client.lzma"] = Bytes("the patch") };
 
         /// <summary>Puts the installer online, and returns what a blueprint would have.</summary>
@@ -147,12 +145,11 @@ namespace lunch.Tests.Games
             return Library(path, file.Sha1, ((WebPlace)file.From[0]).Url.AbsoluteUri);
         }
 
-        private JsonObject Packed(string path, string text, bool isPacked = true)
+        /// <summary>Is also online, but lunch doesn't need that.</summary>
+        private JsonObject Packed(string path, string text)
         {
-            if (isPacked)
-                Entries[$"maven/{path}"] = Bytes(text);
-
-            return Library(path, FakeMinecraft.Sha1(text), "");
+            Entries[$"maven/{path}"] = Bytes(text);
+            return Library(path, text);
         }
 
         private static JsonObject Library(string path, string sha1, string url) => new()

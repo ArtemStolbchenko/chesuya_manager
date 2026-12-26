@@ -131,13 +131,15 @@ namespace lunch.Models.Games
                 throw Changed(folders.Installer);
 
             var plan = InstallerOf(type).Read(folders, loaderVersion, version);
-            var own = plan.Libraries.Select(l => SystemPath(folders.Libraries, l.Path)).ToList();
+            var own = plan.Libraries.Select(l => SystemPath(folders.Libraries, l)).ToList();
 
-            if (own.Concat(plan.Made).FirstOrDefault(f => !File.Exists(f)) is { } missing)
+            var packed = plan.Packed.Select(p => p.Target).Where(t => !IsIn(folders.Work, t));
+
+            if (own.Concat(packed).Concat(plan.Made).FirstOrDefault(f => !File.Exists(f)) is { } missing)
                 throw Changed(missing);
 
             // Java can't have two versions of one library, and the loader needs its own.
-            var replaced = plan.Libraries.Select(l => MavenPath.WithoutVersion(l.Path)).ToHashSet();
+            var replaced = plan.Libraries.Select(MavenPath.WithoutVersion).ToHashSet();
             var kept = version.Libraries
                 .Where(l => !replaced.Contains(MavenPath.WithoutVersion(l.Path)))
                 .Select(l => SystemPath(sharedFolder, "libraries", l.Path));
@@ -347,7 +349,7 @@ namespace lunch.Models.Games
             files.Select(f => new WantedFile(f.File, SystemPath(sharedFolder, folder, f.Path), $"{what} {f.Path}"));
 
         private static bool IsIn(string folder, string path) =>
-            path.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.Ordinal) && File.Exists(path);
+            path.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.Ordinal);
 
         private static async Task<bool> IsSharedAsync(
             LockedFile file, string target, CancellationToken cancellation = default)

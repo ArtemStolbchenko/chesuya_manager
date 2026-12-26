@@ -129,9 +129,19 @@ namespace lunch.Tests.Games
             Assert.Equal(["java.json", "version.json"], places.Asked.Order());
         }
 
-        [Fact]
-        public async Task Wrong_result_of_a_step_is_refused()
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task Wrong_result_of_a_step_is_refused(bool stepHasHash)
         {
+            // The real one gives this hash a name, but doesn't use it in the step.
+            if (stepHasHash)
+            {
+                Loader.Profile["data"]!["HASH"] = Loader.Profile["data"]!["PATCHED_SHA"]!.DeepClone();
+                Loader.Profile["data"]!.AsObject().Remove("PATCHED_SHA");
+                Loader.Steps.Last()!["outputs"] = new JsonObject { ["{PATCHED}"] = "{HASH}" };
+            }
+
             Loader.Tool = (_, _) => "something else";
 
             var e = await Assert.ThrowsAsync<GameFilesException>(() => PrepareAsync());

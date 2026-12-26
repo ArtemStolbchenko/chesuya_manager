@@ -200,7 +200,7 @@ namespace lunch.Models.Games
             {
                 var libraries = start.RequiredList("libraries").Where(l => MojangFiles.IsForThisSystem(l))
                     .Select(library => Add(library, folders.Libraries, isTool: false))
-                    .DistinctBy(library => library.Path, StringComparer.OrdinalIgnoreCase)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
                     .ToList();
 
                 foreach (var tool in profile.RequiredList("libraries").Where(l => MojangFiles.IsForThisSystem(l)))
@@ -227,39 +227,39 @@ namespace lunch.Models.Games
                     MojangFiles.ReadArguments(arguments, "game"));
             }
 
-            private GameFile Add(JsonFields library, string folder, bool isTool)
+            /// <summary>Returns the path of the library, inside whichever folder it goes.</summary>
+            private string Add(JsonFields library, string folder, bool isTool)
             {
                 var artifact = library.RequiredObject("downloads").RequiredObject("artifact");
                 var path = artifact.RequiredPath("path");
                 var sha1 = string.IsNullOrEmpty(artifact.OptionalText("sha1")) ? null : artifact.RequiredSha1("sha1");
 
-                // Without an address, it is in the installer or made by one of the steps.
-                var isOnline = !string.IsNullOrEmpty(artifact.OptionalText("url"));
-                var file = new GameFile(
-                    path,
-                    new LockedFile(
-                        isOnline ? artifact.RequiredSha1("sha1") : sha1 ?? "",
-                        isOnline ? [new WebPlace(artifact.RequiredUrl("url"))] : []));
+                // NeoForge has its own part both in the installer and online. It isn't on the class path,
+                // but the game still looks for it between the pack's libraries.
+                var isPacked = jar.GetEntry($"maven/{path}") is not null;
+                var isOnline = !isPacked && !string.IsNullOrEmpty(artifact.OptionalText("url"));
 
                 // Some are needed both to install the loader and to run it.
                 if (places.ContainsKey(path))
-                    return file;
+                    return path;
 
-                var target = At(folder, path);
+                var target = LoaderFolders.At(folder, path);
 
                 if (isOnline)
                 {
-                    downloads.Add(path, new WantedFile(file.File, target, $"The loader's file {path}"));
+                    var file = new LockedFile(
+                        artifact.RequiredSha1("sha1"), [new WebPlace(artifact.RequiredUrl("url"))]);
+                    downloads.Add(path, new WantedFile(file, target, $"The loader's file {path}"));
                 }
-                else if (jar.GetEntry($"maven/{path}") is not null)
+                else if (isPacked)
                 {
-                    target = At(folders.Libraries, path);
+                    target = LoaderFolders.At(folders.Libraries, path);
                     packed.Add(target, new PackedFile($"maven/{path}", target, sha1));
                 }
                 else if (isTool)
                 {
                     // A step makes it, and says where it goes.
-                    return file;
+                    return path;
                 }
                 else
                 {
@@ -267,7 +267,7 @@ namespace lunch.Models.Games
                 }
 
                 places.Add(path, target);
-                return file;
+                return path;
             }
 
             /// <summary>Null if lunch does the step itself.</summary>
@@ -289,14 +289,22 @@ namespace lunch.Models.Games
                 }
 
                 var program = PlaceOf(step.RequiredText("jar"));
-                var outputs = step.OptionalObject("outputs")?.AllTexts() ?? [];
+                var outputs = (step.OptionalObject("outputs")?.AllTexts() ?? [])
+                    .ToDictionary(o => Fill(o.Name, data), o => Fill(o.Text, data).ToLowerInvariant());
+
+                // The installer has a hash for the finished game too, but no step mentions it.
+                foreach (var argument in arguments)
+                {
+                    if (argument is ['{', .. var name, '}'] && data.TryGetValue(name + "_SHA", out var sha1))
+                        outputs.TryAdd(Fill(argument, data), ValueOf(sha1).ToLowerInvariant());
+                }
 
                 return new LoaderStep(
                     task ?? Path.GetFileNameWithoutExtension(program),
                     program,
                     [program, .. (step.OptionalTexts("classpath") ?? []).Select(PlaceOf)],
                     [.. arguments.Select(argument => Fill(argument, data))],
-                    outputs.ToDictionary(o => Fill(o.Name, data), o => Fill(o.Text, data).ToLowerInvariant()));
+                    outputs);
             }
 
             /// <summary>Mojang's version file has the hash of this list, so lunch can get it safely.</summary>
@@ -373,7 +381,7 @@ namespace lunch.Models.Games
                 if (!JsonFields.IsSafePath(entry) || jar.GetEntry(entry) is null)
                     throw new FormatException($"\"{value}\" is missing in it.");
 
-                var target = At(folders.Work, entry);
+                var target = LoaderFolders.At(folders.Work, entry);
                 packed.TryAdd(target, new PackedFile(entry, target, null));
                 return target;
             }
@@ -385,16 +393,13 @@ namespace lunch.Models.Games
 
                 if (!places.TryGetValue(path, out var place))
                 {
-                    place = At(folders.Libraries, path);
+                    place = LoaderFolders.At(folders.Libraries, path);
                     places.Add(path, place);
                     made.Add(place);
                 }
 
                 return place;
             }
-
-            private static string At(string folder, string path) =>
-                Path.Combine(folder, path.Replace('/', Path.DirectorySeparatorChar));
         }
     }
 }

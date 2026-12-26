@@ -153,12 +153,9 @@ namespace lunch.Tests.Packs
             var arguments = Assert.Single(started).Arguments;
             var own = Path.Combine(pack.VersionsFolder, "libraries");
             var shared = Path.Combine(lunchFolder, "shared", "libraries", "org", "test");
-            var loader = Path.Combine(own, "net", "neoforged", "forge", "1.20.1-1.2.3");
             Assert.Equal(
                 [
                     Path.Combine(own, "org", "loader", "boot", "2", "boot-2.jar"),
-                    Path.Combine(loader, "forge-1.20.1-1.2.3-universal.jar"),
-                    Path.Combine(loader, "forge-1.20.1-1.2.3-client.jar"),
                     Path.Combine(shared, "everywhere.jar"),
                     Path.Combine(shared, "windows.jar"),
                     Path.Combine(shared, "not-osx.jar"),
@@ -184,6 +181,7 @@ namespace lunch.Tests.Packs
         [Theory]
         [InlineData("loader/installer.jar")]
         [InlineData("libraries/org/loader/boot/2/boot-2.jar")]
+        [InlineData("libraries/net/neoforged/forge/1.20.1-1.2.3/forge-1.20.1-1.2.3-universal.jar")]
         [InlineData("libraries/net/minecraft/client/1.20.1-42/client-1.20.1-42-srg.jar")]
         public async Task Pack_without_a_file_of_its_loader_is_not_started(string file)
         {
