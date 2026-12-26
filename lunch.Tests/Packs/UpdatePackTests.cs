@@ -386,7 +386,7 @@ namespace lunch.Tests.Packs
                 var folder = Copy(lunchFolder);
                 var failing = Packs((from, to, replace) =>
                 {
-                    if (from == Path.Combine(folder, move.From) && to == Path.Combine(folder, move.To))
+                    if (Path.GetRelativePath(folder, from) == move.From && Path.GetRelativePath(folder, to) == move.To)
                         throw new IOException("In use.");
                     File.Move(from, to, replace);
                 }, folder);
