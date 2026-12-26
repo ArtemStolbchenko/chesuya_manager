@@ -130,9 +130,12 @@ fields are whatever that handler needs:
   put a wrong file into a pack.
 - **A handler checks its own fields** when the blueprint is read, so a mistake
   shows up before anything is downloaded.
-- **An unknown `type` is skipped**, and the next place is tried. If nothing else is
-  left, the message asks for a newer lunch. This way a new handler doesn't break
-  older versions of lunch or need a new `formatVersion`.
+- **An unknown `type` is skipped, but never silently.** The next place is tried, and
+  the player is told what was skipped, for which file, and that a newer lunch may
+  know it. This way a new handler doesn't break older versions of lunch or need a
+  new `formatVersion`.
+- **Falling back is reported too.** If a place fails and another one saves the file,
+  the install finishes with a warning instead of looking perfect.
 - **Every place must have the exact same file.** If someone replaces the file with a
   new version, lunch refuses it until the blueprint is updated.
 - **No secrets in blueprints**, because anyone can read them. A place must also work
@@ -162,8 +165,8 @@ knows that.
 - **No half packs.** If one mod can't be found anywhere, the install or update
   stops and the pack stays as it was. A pack with a missing mod may not start, or
   may not be able to join the server.
-- **Clear errors.** The message names the file, the places tried and what each
-  one answered. A log file has the details.
+- **Clear errors.** If no place works, the message names the file and lists every
+  place with the exact reason it failed or was skipped.
 - **Trying again is always safe.** Files that already passed are kept.
 
 ### How we know it holds
