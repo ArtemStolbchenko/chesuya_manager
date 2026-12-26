@@ -39,7 +39,8 @@ without having seen it pass.
   `IPlaceHandler`, like `WebHandler`. `NearbyFiles` finds files already on this PC,
   in the folders that `NearbyFolders` lists
 - `lunch/Domain/Games`: `GameFiles` prepares one exact Minecraft, with its libraries,
-  assets and Java for 64-bit Windows. The exact Java is chosen in `JavaLists`.
+  assets and Java for 64-bit Windows. The exact Java is chosen in `JavaLists`. Each kind of
+  loader has an `ILoaderInstaller`, like `NeoForge`, which runs the steps of an `InstallerJar`.
   `StartCommand` is what Windows is asked to start
 - `lunch/Domain/Internet`: `Network`, the only code that may open a connection, and
   `GitCopy`, the copy of a git repo that it fetches into. A

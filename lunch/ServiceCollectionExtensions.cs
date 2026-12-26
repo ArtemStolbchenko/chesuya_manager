@@ -53,10 +53,12 @@ namespace lunch
                     provider.GetRequiredService<EventLog>(),
                     Path.Combine(LunchFolder, "downloads"),
                     nearby: provider.GetRequiredService<NearbyFiles>()))
+                .AddSingleton<ILoaderInstaller>(_ => new NeoForge())
                 .AddSingleton(provider => new GameFiles(
                     LunchFolder,
                     provider.GetRequiredService<Downloads>(),
-                    provider.GetRequiredService<EventLog>()))
+                    provider.GetRequiredService<EventLog>(),
+                    provider.GetServices<ILoaderInstaller>()))
                 .AddSingleton(provider => new InstalledPacks(
                     LunchFolder,
                     provider.GetRequiredService<EventLog>(),

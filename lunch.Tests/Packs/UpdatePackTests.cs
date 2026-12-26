@@ -29,6 +29,7 @@ namespace lunch.Tests.Packs
         private readonly Downloads downloads;
         private readonly FakeMinecraft minecraft;
         private readonly LockedVersion version;
+        private readonly LoaderVersion loader;
         private readonly InstalledPacks packs;
 
         public UpdatePackTests()
@@ -41,6 +42,7 @@ namespace lunch.Tests.Packs
             downloads = new Downloads([places], log, Path.Combine(root, "kept"), FakePlaces.Quick);
             minecraft = new FakeMinecraft(places);
             version = minecraft.Publish();
+            loader = minecraft.Loader.Publish();
             packs = Packs();
         }
 
@@ -566,7 +568,7 @@ namespace lunch.Tests.Packs
                     "Chesuya",
                     "",
                     version,
-                    new LoaderVersion("neoforge", "1.2.3", new LockedFile("loader-hash", [])),
+                    loader,
                     downloaded.Select(d => new Download(
                         d.Path,
                         new LockedFile(

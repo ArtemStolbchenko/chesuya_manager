@@ -21,6 +21,7 @@ namespace lunch.Tests.Games
         public FakeMinecraft(FakePlaces places)
         {
             this.places = places;
+            Loader = new FakeNeoForge(places);
             Version = new JsonObject
             {
                 ["id"] = Id,
@@ -45,6 +46,7 @@ namespace lunch.Tests.Games
                 {
                     ["client"] = File("client.jar", "the game"),
                     ["server"] = File("server.jar", "not needed"),
+                    ["client_mappings"] = File("mappings.txt", "the names"),
                 },
                 ["libraries"] = new JsonArray(
                     Library("everywhere.jar"),
@@ -69,6 +71,9 @@ namespace lunch.Tests.Games
         }
 
         public JsonObject Version { get; }
+
+        /// <summary>A loader for it. Change it before <see cref="FakeNeoForge.Publish"/>.</summary>
+        public FakeNeoForge Loader { get; }
 
         public JsonArray Libraries => Version["libraries"]!.AsArray();
 
@@ -99,7 +104,7 @@ namespace lunch.Tests.Games
         }
 
         public GameFiles Files(string lunchFolder, Downloads downloads, EventLog log) =>
-            new(lunchFolder, downloads, log, JavaLists);
+            new(lunchFolder, downloads, log, [new NeoForge(Loader.RunAsync)], JavaLists);
 
         public JsonObject Library(string name, params JsonNode[] rules)
         {

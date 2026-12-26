@@ -11,6 +11,7 @@ namespace lunch.Models.Games
     /// <param name="GameArguments">With placeholders too.</param>
     /// <param name="AssetIndex">The name of the list of assets, without ".json".</param>
     /// <param name="NativesFolder">May not exist yet. The game unpacks its own files there.</param>
+    /// <param name="LibrariesFolder">Where a loader looks for its own files.</param>
     internal sealed record PreparedGame(
         string Version,
         string Type,
@@ -21,5 +22,6 @@ namespace lunch.Models.Games
         IReadOnlyList<string> GameArguments,
         string AssetsFolder,
         string AssetIndex,
-        string NativesFolder);
+        string NativesFolder,
+        string LibrariesFolder);
 }

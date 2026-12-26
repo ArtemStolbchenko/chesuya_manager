@@ -19,6 +19,8 @@ namespace lunch.Models.Games
     /// &lt;version&gt;/&lt;version&gt;.jar    the game
     /// java.json                  Mojang's list of Java's files
     /// natives/                   what the game unpacks for itself while it runs
+    /// loader/installer.jar       only with a loader, just like the next one
+    /// libraries/                 the loader, its libraries, and the changed game it made
     /// </code>
     /// Shared between packs:
     /// <code>
@@ -26,6 +28,7 @@ namespace lunch.Models.Games
     /// assets/indexes/&lt;its hash&gt;.json    not its id, because Mojang changes what is behind an id
     /// assets/objects/&lt;path from the index&gt;
     /// java/&lt;hash of java.json&gt;/bin/javaw.exe and the rest
+    /// mappings/&lt;hash&gt;.txt        Mojang's lists of names, for installing loaders
     /// </code>
     /// </summary>
     internal sealed class GameFiles
@@ -37,20 +40,35 @@ namespace lunch.Models.Games
         private readonly string sharedFolder;
         private readonly Downloads downloads;
         private readonly EventLog eventLog;
+        private readonly IReadOnlyList<ILoaderInstaller> loaders;
         private readonly IReadOnlyDictionary<string, LockedFile> javaLists;
 
         /// <param name="lunchFolder">The folder that holds everything lunch keeps on this PC.</param>
+        /// <param name="loaders">One for each kind of loader that lunch can install.</param>
         /// <param name="javaLists">Replaces <see cref="JavaLists.ByComponent"/> in tests.</param>
         public GameFiles(
             string lunchFolder,
             Downloads downloads,
             EventLog eventLog,
+            IEnumerable<ILoaderInstaller> loaders,
             IReadOnlyDictionary<string, LockedFile>? javaLists = null)
         {
             sharedFolder = Path.Combine(lunchFolder, "shared");
             this.downloads = downloads;
             this.eventLog = eventLog;
+            this.loaders = loaders.ToList();
             this.javaLists = javaLists ?? JavaLists.ByComponent;
+        }
+
+        /// <summary>
+        /// Whether lunch knows how to install this at all. <see cref="PrepareAsync"/> asks this too, but
+        /// asking first saves a long download.
+        /// </summary>
+        /// <exception cref="GameFilesException">It doesn't.</exception>
+        public void RejectUnknown(LockedVersion minecraft, LoaderVersion? loader)
+        {
+            if (loader is not null && InstallerOf(loader.Type).WhyRefused(minecraft.Version) is { } reason)
+                throw new GameFilesException(reason);
         }
 
         /// <summary>
@@ -61,6 +79,7 @@ namespace lunch.Models.Games
         /// Must not exist yet, and has to be in an unfinished folder, because closing lunch halfway
         /// leaves a part of it. After any exception it is gone.
         /// </param>
+        /// <param name="loader">Null means vanilla Minecraft.</param>
         /// <param name="pack">The id of the pack it is for.</param>
         /// <param name="progress">Told how many files are ready, and how many there are.</param>
         /// <exception cref="GameFilesException">lunch can't use this version.</exception>
@@ -68,12 +87,16 @@ namespace lunch.Models.Games
         /// <exception cref="IOException">A file can't be saved.</exception>
         /// <exception cref="UnauthorizedAccessException">A file can't be saved.</exception>
         public Task PrepareAsync(
-            LockedVersion minecraft, string folder, string? pack = null, Action<int, int>? progress = null) =>
+            LockedVersion minecraft,
+            string folder,
+            LoaderVersion? loader = null,
+            string? pack = null,
+            Action<int, int>? progress = null) =>
             Task.Run(async () =>
             {
                 try
                 {
-                    await PrepareOrThrowAsync(minecraft, folder, pack, progress);
+                    await PrepareOrThrowAsync(minecraft, folder, loader, pack, progress);
                 }
                 catch
                 {
@@ -88,13 +111,48 @@ namespace lunch.Models.Games
         /// </summary>
         /// <param name="folder">Where <see cref="PrepareAsync"/> prepared it.</param>
         /// <param name="versionSha1">The hash of its version file.</param>
+        /// <param name="loader">The kind of loader, its version and the hash of its installer.</param>
         /// <exception cref="GameFilesException">Something is missing or was changed.</exception>
         /// <exception cref="IOException">A file can't be read.</exception>
         /// <exception cref="UnauthorizedAccessException">A file can't be read.</exception>
-        public Task<PreparedGame> FindAsync(string version, string versionSha1, string folder) =>
-            Task.Run(() => Find(version, versionSha1, folder));
+        public Task<PreparedGame> FindAsync(
+            string version, string versionSha1, string folder, (string Type, string Version, string Sha1)? loader = null) =>
+            Task.Run(() => loader is var (type, loaderVersion, sha1)
+                ? FindWithLoader(version, versionSha1, folder, type, loaderVersion, sha1)
+                : Find(version, versionSha1, folder).Game);
 
-        private PreparedGame Find(string versionId, string versionSha1, string folder)
+        private PreparedGame FindWithLoader(
+            string versionId, string versionSha1, string folder, string type, string loaderVersion, string loaderSha1)
+        {
+            var (game, version) = Find(versionId, versionSha1, folder);
+            var folders = LoaderFoldersIn(folder, versionId);
+
+            if (HashOf(folders.Installer) != loaderSha1)
+                throw Changed(folders.Installer);
+
+            var plan = InstallerOf(type).Read(folders, loaderVersion, version);
+            var own = plan.Libraries.Select(l => SystemPath(folders.Libraries, l.Path)).ToList();
+
+            if (own.Concat(plan.Made).FirstOrDefault(f => !File.Exists(f)) is { } missing)
+                throw Changed(missing);
+
+            // Java can't have two versions of one library, and the loader needs its own.
+            var replaced = plan.Libraries.Select(l => MavenPath.WithoutVersion(l.Path)).ToHashSet();
+            var kept = version.Libraries
+                .Where(l => !replaced.Contains(MavenPath.WithoutVersion(l.Path)))
+                .Select(l => SystemPath(sharedFolder, "libraries", l.Path));
+
+            return game with
+            {
+                ClassPath = [.. own, .. kept, folders.MinecraftJar],
+                MainClass = plan.MainClass,
+                JavaArguments = [.. game.JavaArguments, .. plan.JavaArguments],
+                GameArguments = [.. game.GameArguments, .. plan.GameArguments],
+                LibrariesFolder = folders.Libraries,
+            };
+        }
+
+        private (PreparedGame Game, VersionFile Version) Find(string versionId, string versionSha1, string folder)
         {
             var versionPath = Path.Combine(folder, versionId, versionId + ".json");
 
@@ -116,7 +174,7 @@ namespace lunch.Models.Games
             if (classPath.Concat([javaList, java, assetIndex]).FirstOrDefault(f => !File.Exists(f)) is { } missing)
                 throw Changed(missing);
 
-            return new PreparedGame(
+            var game = new PreparedGame(
                 version.Id,
                 version.Type,
                 java,
@@ -126,8 +184,24 @@ namespace lunch.Models.Games
                 version.GameArguments,
                 assets,
                 version.AssetIndex.Sha1,
-                Path.Combine(folder, "natives"));
+                Path.Combine(folder, "natives"),
+                Path.Combine(sharedFolder, "libraries"));
+            return (game, version);
         }
+
+        private ILoaderInstaller InstallerOf(string type) =>
+            loaders.FirstOrDefault(l => l.Type == type)
+                ?? throw new GameFilesException(
+                    $"The pack needs a loader that this version of lunch doesn't know, called \"{type}\". Get a newer "
+                        + "lunch and try again.");
+
+        private LoaderFolders LoaderFoldersIn(string folder, string version) => new(
+            Path.Combine(folder, "loader", "installer.jar"),
+            Path.Combine(folder, version, version + ".jar"),
+            Path.Combine(folder, "libraries"),
+            Path.Combine(sharedFolder, "libraries"),
+            Path.Combine(sharedFolder, "mappings"),
+            Path.Combine(folder, "loader", "work"));
 
         /// <summary>Empty if the file is missing.</summary>
         private static string HashOf(string path)
@@ -147,8 +221,14 @@ namespace lunch.Models.Games
             new($"A file it needs is missing or was changed: \"{path}\".");
 
         private async Task PrepareOrThrowAsync(
-            LockedVersion minecraft, string folder, string? pack, Action<int, int>? progress)
+            LockedVersion minecraft,
+            string folder,
+            LoaderVersion? loader,
+            string? pack,
+            Action<int, int>? progress)
         {
+            RejectUnknown(minecraft, loader);
+
             var versionFolder = Path.Combine(folder, minecraft.Version);
             var versionPath = Path.Combine(versionFolder, minecraft.Version + ".json");
             await downloads.FetchAsync(
@@ -172,6 +252,16 @@ namespace lunch.Models.Games
             var javaListPath = Path.Combine(folder, JavaListFileName);
             await downloads.FetchAsync(javaList, javaListPath, "Mojang's list of Java's files", pack);
 
+            var loaderFolders = LoaderFoldersIn(folder, version.Id);
+            LoaderPlan? plan = null;
+
+            if (loader is not null)
+            {
+                await downloads.FetchAsync(
+                    loader.File, loaderFolders.Installer, $"The installer of {loader.Type} {loader.Version}", pack);
+                plan = InstallerOf(loader.Type).Read(loaderFolders, loader.Version, version);
+            }
+
             // Shared files get here first, so that a damaged one can be replaced in one step.
             var arriving = Directory.CreateDirectory(Path.Combine(folder, "arriving")).FullName;
             var assetIndexPath = Path.Combine(sharedFolder, "assets", "indexes", version.AssetIndex.Sha1 + ".json");
@@ -182,8 +272,10 @@ namespace lunch.Models.Games
             var wanted = Shared(version.Libraries, "libraries", "Library")
                 .Concat(Shared(MojangFiles.ReadAssets(assetIndexPath), "assets/objects", "Asset"))
                 .Concat(Shared(MojangFiles.ReadJava(javaListPath), $"java/{javaList.Sha1}", "Java's file"))
+                .Concat(plan?.Downloads ?? [])
+                .DistinctBy(file => file.Target)
                 .ToList();
-            var total = wanted.Count + 1;
+            var total = wanted.Count + 1 + (plan?.Steps.Count ?? 0);
             var finished = 0;
             var counting = new Lock();
 
@@ -200,7 +292,7 @@ namespace lunch.Models.Games
 
             try
             {
-                var missing = new ConcurrentQueue<(LockedFile File, string Target, string Name)>();
+                var missing = new ConcurrentQueue<WantedFile>();
 
                 // Both stop everything after the first failure, and throw that one.
                 await Parallel.ForEachAsync(
@@ -223,19 +315,39 @@ namespace lunch.Models.Games
                         await ShareAsync(file.File, file.Target, file.Name, pack, arriving, stop);
                         FinishOne();
                     });
+
+                if (plan is not null)
+                {
+                    var java = Path.Combine(sharedFolder, "java", javaList.Sha1, "bin", "javaw.exe");
+                    await InstallerOf(loader!.Type).InstallAsync(plan, java, FinishOne);
+                    Directory.Delete(loaderFolders.Work, recursive: true);
+                }
             }
             catch
             {
                 downloads.Keep(jarPath, version.Jar.Sha1);
+
+                // The folder is about to be deleted, and with it everything that isn't shared.
+                if (plan is not null)
+                {
+                    downloads.Keep(loaderFolders.Installer, loader!.File.Sha1);
+
+                    foreach (var file in plan.Downloads.Where(f => IsIn(loaderFolders.Libraries, f.Target)))
+                        downloads.Keep(file.Target, file.File.Sha1);
+                }
+
                 throw;
             }
 
             Directory.Delete(arriving, recursive: true);
         }
 
-        private IEnumerable<(LockedFile File, string Target, string Name)> Shared(
+        private IEnumerable<WantedFile> Shared(
             IReadOnlyList<GameFile> files, string folder, string what) =>
-            files.Select(f => (f.File, Path.Combine(sharedFolder, folder, f.Path), $"{what} {f.Path}"));
+            files.Select(f => new WantedFile(f.File, SystemPath(sharedFolder, folder, f.Path), $"{what} {f.Path}"));
+
+        private static bool IsIn(string folder, string path) =>
+            path.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.Ordinal) && File.Exists(path);
 
         private static async Task<bool> IsSharedAsync(
             LockedFile file, string target, CancellationToken cancellation = default)

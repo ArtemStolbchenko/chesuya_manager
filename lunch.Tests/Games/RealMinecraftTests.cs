@@ -31,7 +31,7 @@ namespace lunch.Tests.Games
             var folder = Path.Combine(root, "unfinished", "versions");
             var url = new Uri($"https://piston-meta.mojang.com/v1/packages/{VersionSha1}/1.20.1.json");
 
-            await new GameFiles(root, downloads, log).PrepareAsync(
+            await new GameFiles(root, downloads, log, []).PrepareAsync(
                 new LockedVersion("1.20.1", new LockedFile(VersionSha1, [new WebPlace(url)])), folder);
 
             Assert.Empty(reported);

@@ -168,6 +168,7 @@ namespace lunch.Models.Packs
             var folder = Path.Combine(packsFolder, listed.Id);
 
             RejectExisting(folder);
+            RejectUnknownGame(blueprint);
 
             // Other lunch windows leave the folder alone while the lock is held. Windows and
             // Linux both release it when lunch is closed or crashes.
@@ -195,7 +196,7 @@ namespace lunch.Models.Packs
                 }
 
                 await PrepareGameAsync(
-                    blueprint.Minecraft, Path.Combine(unfinished, Pack.VersionsFolderName), listed.Id, progress);
+                    blueprint, Path.Combine(unfinished, Pack.VersionsFolderName), listed.Id, progress);
 
                 var record = new PackRecord(
                     blueprint.Name,
@@ -203,7 +204,8 @@ namespace lunch.Models.Packs
                     LoaderOf(blueprint),
                     blueprint.MemoryMb,
                     files,
-                    HasMinecraft: true);
+                    HasMinecraft: true,
+                    HasLoader: blueprint.Loader is not null);
                 Save(record, Path.Combine(unfinished, Pack.RecordFileName));
 
                 Directory.CreateDirectory(packsFolder);
@@ -298,14 +300,27 @@ namespace lunch.Models.Packs
             }
         }
 
+        private void RejectUnknownGame(Blueprint blueprint)
+        {
+            try
+            {
+                gameFiles.RejectUnknown(blueprint.Minecraft, blueprint.Loader);
+            }
+            catch (GameFilesException e)
+            {
+                throw new InstallFailedException(e.Message, cause: e);
+            }
+        }
+
         private async Task PrepareGameAsync(
-            LockedVersion minecraft, string folder, string packId, IProgress<InstallProgress>? progress)
+            Blueprint blueprint, string folder, string packId, IProgress<InstallProgress>? progress)
         {
             try
             {
                 await gameFiles.PrepareAsync(
-                    minecraft,
+                    blueprint.Minecraft,
                     folder,
+                    blueprint.Loader,
                     packId,
                     (finished, total) => progress?.Report(new InstallProgress(finished, total, IsMinecraft: true)));
             }

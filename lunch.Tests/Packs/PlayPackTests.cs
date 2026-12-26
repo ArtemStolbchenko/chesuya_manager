@@ -140,13 +140,60 @@ namespace lunch.Tests.Packs
         }
 
         [Fact]
-        public async Task Pack_with_a_loader_is_not_started_without_it()
+        public async Task Pack_with_a_loader_starts_with_it()
         {
-            var loader = new LoaderVersion("neoforge", "47.1.106", new LockedFile(new string('a', 40), []));
+            // Another version of a library that the loader brings itself.
+            var replaced = minecraft.Library("boot-1.jar");
+            replaced["downloads"]!["artifact"]!["path"] = "org/loader/boot/1/boot-1.jar";
+            minecraft.Libraries.Add((JsonNode)replaced);
 
-            await PlayAsync(await InstallAsync(loader: loader));
+            var pack = await InstallAsync(loader: minecraft.Loader.Publish());
+            await PlayAsync(pack);
 
-            AssertNotStarted("neoforge");
+            var arguments = Assert.Single(started).Arguments;
+            var own = Path.Combine(pack.VersionsFolder, "libraries");
+            var shared = Path.Combine(lunchFolder, "shared", "libraries", "org", "test");
+            var loader = Path.Combine(own, "net", "neoforged", "forge", "1.20.1-1.2.3");
+            Assert.Equal(
+                [
+                    Path.Combine(own, "org", "loader", "boot", "2", "boot-2.jar"),
+                    Path.Combine(loader, "forge-1.20.1-1.2.3-universal.jar"),
+                    Path.Combine(loader, "forge-1.20.1-1.2.3-client.jar"),
+                    Path.Combine(shared, "everywhere.jar"),
+                    Path.Combine(shared, "windows.jar"),
+                    Path.Combine(shared, "not-osx.jar"),
+                    Path.Combine(pack.VersionsFolder, "1.20.1", "1.20.1.jar"),
+                ],
+                arguments[arguments.ToList().IndexOf("-cp") + 1].Split(';'));
+            Assert.Equal(
+                [
+                    "-DlibraryDirectory=" + own,
+                    "-p",
+                    $"{own}/a.jar;{own}/b.jar",
+                    "cpw.mods.bootstraplauncher.BootstrapLauncher",
+                    "--username",
+                    "Notch",
+                    "--gameDir",
+                    pack.GameFolder,
+                    "--launchTarget",
+                    "forgeclient",
+                ],
+                arguments.SkipWhile(a => !a.StartsWith("-DlibraryDirectory")));
+        }
+
+        [Theory]
+        [InlineData("loader/installer.jar")]
+        [InlineData("libraries/org/loader/boot/2/boot-2.jar")]
+        [InlineData("libraries/net/minecraft/client/1.20.1-42/client-1.20.1-42-srg.jar")]
+        public async Task Pack_without_a_file_of_its_loader_is_not_started(string file)
+        {
+            var pack = await InstallAsync(loader: minecraft.Loader.Publish());
+            var path = Path.Combine([pack.VersionsFolder, .. file.Split('/')]);
+            File.Delete(path);
+
+            await PlayAsync(pack);
+
+            AssertNotStarted(path);
         }
 
         [Fact]

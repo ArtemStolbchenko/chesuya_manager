@@ -240,7 +240,7 @@ namespace lunch.Tests.Games
         }
 
         private Task PrepareAsync(LockedVersion version, string? to = null, Action<int, int>? progress = null) =>
-            minecraft.Files(root, downloads, log).PrepareAsync(version, to ?? folder, "chesuya", progress);
+            minecraft.Files(root, downloads, log).PrepareAsync(version, to ?? folder, null, "chesuya", progress);
 
         private static string[] FilesIn(string folder) => Directory.Exists(folder)
             ? Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)

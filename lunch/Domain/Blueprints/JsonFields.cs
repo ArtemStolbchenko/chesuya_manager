@@ -83,6 +83,10 @@ namespace lunch.Models.Blueprints
         public IReadOnlyList<(string Name, JsonFields Fields)> AllObjects() =>
             element.EnumerateObject().Select(p => (p.Name, new JsonFields(p.Value, FullName(p.Name)))).ToList();
 
+        /// <summary>Like <see cref="AllObjects"/>, for when every value is a text.</summary>
+        public IReadOnlyList<(string Name, string Text)> AllTexts() =>
+            element.EnumerateObject().Select(p => (p.Name, RequiredText(p.Name))).ToList();
+
         public static bool IsSafePath(string path) =>
             path.Split('/').All(name => name.Length > 0 && IsSafeOnWindows(name));
 
@@ -154,6 +158,9 @@ namespace lunch.Models.Blueprints
                     ? value.EnumerateArray().Select(item => item.GetString()!).ToList()
                     : throw Invalid(name, "must be text or a list of texts");
         }
+
+        /// <summary>One text, or a list of them.</summary>
+        public IReadOnlyList<string>? OptionalTexts(string name) => Find(name) is null ? null : RequiredTexts(name);
 
         /// <summary>Without this, a typo such as "loadr" would silently remove the loader.</summary>
         public void RejectUnknown(params string[] known)
