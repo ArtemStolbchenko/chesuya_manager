@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using System.Text.Json.Serialization;
 
 namespace lunch.Models.Packs
 {
@@ -23,7 +24,9 @@ namespace lunch.Models.Packs
     /// </summary>
     /// <param name="Loader">Null means vanilla Minecraft.</param>
     /// <param name="MemoryMb">Null means the blueprint didn't say.</param>
-    /// <param name="Files">Every file lunch put in the game folder. All others are the player's.</param>
+    /// <param name="Files">
+    /// Every file the blueprint has, as of the install or last update. All others are the player's.
+    /// </param>
     internal sealed record PackRecord(
         string Name,
         PackVersion Minecraft,
@@ -37,6 +40,13 @@ namespace lunch.Models.Packs
     internal sealed record PackLoader(string Type, string Version, string Sha1);
 
     /// <param name="Path">Inside the game folder, with / between folders.</param>
-    /// <param name="Sha1">In lower case, of the file as lunch wrote it.</param>
-    internal sealed record PackFile(string Path, string Sha1);
+    /// <param name="Sha1">In lower case, of the file as the blueprint has it.</param>
+    /// <param name="IsPlayers">
+    /// True if an update found that the player has their own file here, or deleted a setting. lunch must
+    /// not replace, restore or remove that.
+    /// </param>
+    internal sealed record PackFile(
+        string Path,
+        string Sha1,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsPlayers = false);
 }

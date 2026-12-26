@@ -50,6 +50,10 @@
                                             Command="{Binding $parent[UserControl].((vm:BlueprintListViewModel)DataContext).InstallCommand}"
                                             CommandParameter="{Binding}"
                                             IsVisible="{Binding CanInstall}"/>
+                                    <Button Content="Update"
+                                            Command="{Binding $parent[UserControl].((vm:BlueprintListViewModel)DataContext).InstallCommand}"
+                                            CommandParameter="{Binding}"
+                                            IsVisible="{Binding CanUpdate}"/>
                                     <StackPanel IsVisible="{Binding IsInstalling}"
                                                 VerticalAlignment="Center"
                                                 Spacing="4">
@@ -59,7 +63,7 @@
                                                      Value="{Binding Progress.Finished, FallbackValue=0}"/>
                                     </StackPanel>
                                     <TextBlock Text="Installed"
-                                               IsVisible="{Binding IsInstalled}"
+                                               IsVisible="{Binding IsUpToDate}"
                                                VerticalAlignment="Center"
                                                Opacity="0.7"/>
                                 </Panel>

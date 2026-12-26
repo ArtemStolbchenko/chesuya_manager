@@ -17,7 +17,7 @@ namespace lunch.Models.Packs
     /// The packs on this PC. Does its file work in the background, and reports what it did and
     /// what went wrong to the event log.
     /// </summary>
-    internal sealed class InstalledPacks
+    internal sealed partial class InstalledPacks
     {
         private const string LockExtension = ".lock";
 
@@ -37,19 +37,28 @@ namespace lunch.Models.Packs
         private readonly EventLog eventLog;
         private readonly Downloads downloads;
         private readonly Func<string, Stream> createFile;
+        private readonly Action<string, string, bool> moveFile;
 
         /// <param name="lunchFolder">The folder that holds everything lunch keeps on this PC.</param>
         /// <param name="createFile">
         /// Replaces how the files that aren't downloaded are created, to test a full disk.
         /// </param>
+        /// <param name="moveFile">
+        /// Replaces how an update moves files, to test files in use and closing lunch halfway.
+        /// </param>
         public InstalledPacks(
-            string lunchFolder, EventLog eventLog, Downloads downloads, Func<string, Stream>? createFile = null)
+            string lunchFolder,
+            EventLog eventLog,
+            Downloads downloads,
+            Func<string, Stream>? createFile = null,
+            Action<string, string, bool>? moveFile = null)
         {
             packsFolder = Path.Combine(lunchFolder, "packs");
             unfinishedFolder = Path.Combine(lunchFolder, "unfinished");
             this.eventLog = eventLog;
             this.downloads = downloads;
             this.createFile = createFile ?? CreateFile;
+            this.moveFile = moveFile ?? File.Move;
         }
 
         /// <summary>Every installed pack. Needs neither the source nor the internet.</summary>
@@ -91,13 +100,16 @@ namespace lunch.Models.Packs
             }
         }
 
-        private Pack? Read(string folder)
+        private Pack? Read(string folder) => RecoverUpdate(folder) ? ReadRecord(folder) : null;
+
+        private Pack? ReadRecord(string folder)
         {
             var path = Path.Combine(folder, Pack.RecordFileName);
 
             try
             {
-                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+                using var stream = new FileStream(
+                    path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
                 return new Pack(
                     folder,
                     JsonSerializer.Deserialize<PackRecord>(stream, JsonOptions)
@@ -164,17 +176,15 @@ namespace lunch.Models.Packs
                 if (blueprint.Downloads.Count > 0)
                 {
                     var wanted = Path.Combine(unfinished, WantedFileName);
-                    Save(blueprint.Downloads.Select(d => new PackFile(d.Path, d.File.Sha1)).ToList(), wanted);
+                    Save(FilesOf(blueprint.Downloads).ToList(), wanted);
                     await DownloadAsync(blueprint.Downloads, gameFolder, listed.Id, progress);
-                    files.AddRange(blueprint.Downloads.Select(d => new PackFile(d.Path, d.File.Sha1)));
+                    files.AddRange(FilesOf(blueprint.Downloads));
                 }
 
                 var record = new PackRecord(
                     blueprint.Name,
-                    new PackVersion(blueprint.Minecraft.Version, blueprint.Minecraft.File.Sha1),
-                    blueprint.Loader is { } loader
-                        ? new PackLoader(loader.Type, loader.Version, loader.File.Sha1)
-                        : null,
+                    MinecraftOf(blueprint),
+                    LoaderOf(blueprint),
                     blueprint.MemoryMb,
                     files);
                 Save(record, Path.Combine(unfinished, Pack.RecordFileName));
@@ -456,7 +466,7 @@ namespace lunch.Models.Packs
                 if (TryDelete(unfinished) is { } failure)
                     WarnAboutLeftovers(unfinished, failure);
                 else
-                    eventLog.Info("An install that wasn't finished last time was cleaned up.");
+                    eventLog.Info("An install or update that wasn't finished last time was cleaned up.");
             }
         }
 
@@ -498,7 +508,7 @@ namespace lunch.Models.Packs
 
         private void WarnAboutLeftovers(string path, Exception reason) =>
             eventLog.Warning(
-                "An install that wasn't finished couldn't be cleaned up. It only takes up space, and lunch tries "
+                "What is left of an install or update couldn't be cleaned up. It only takes up space, and lunch tries "
                     + $"again at the next start. Reason: {reason.Message}",
                 file: path);
 
