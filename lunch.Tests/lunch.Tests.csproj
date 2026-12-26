@@ -14,4 +14,9 @@
   <ItemGroup>
     <ProjectReference Include="..\lunch\lunch.csproj" />
   </ItemGroup>
+
+  <ItemGroup>
+    <!-- Its example blueprint is tested. -->
+    <None Include="..\SPEC.md" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

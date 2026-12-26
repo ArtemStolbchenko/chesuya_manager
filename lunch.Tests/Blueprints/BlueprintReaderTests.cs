@@ -1,8 +1,10 @@
 using lunch.Models.Blueprints;
 using System;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Xunit;
 
 namespace lunch.Tests.Blueprints
@@ -16,15 +18,30 @@ namespace lunch.Tests.Blueprints
               "description": "Main pack",
               "minecraft": {
                 "version": "1.20.1",
-                "url": "https://example.com/client.jar",
-                "sha1": "0123456789abcdef0123456789abcdef01234567"
+                "sha1": "0123456789abcdef0123456789abcdef01234567",
+                "from": [{ "url": "https://example.com/1.20.1.json" }]
               },
               "loader": {
                 "type": "neoforge",
                 "version": "1.2.3",
-                "url": "https://example.com/installer.jar",
-                "sha1": "89ABCDEF0123456789ABCDEF0123456789ABCDEF"
+                "sha1": "89ABCDEF0123456789ABCDEF0123456789ABCDEF",
+                "from": [{ "url": "https://example.com/installer.jar" }]
               },
+              "downloads": [
+                {
+                  "path": "mods/first.jar",
+                  "sha1": "1111111111111111111111111111111111111111",
+                  "from": [{ "url": "https://example.com/first.jar" }]
+                },
+                {
+                  "path": "mods/second.jar",
+                  "sha1": "2222222222222222222222222222222222222222",
+                  "from": [
+                    { "type": "carrier-pigeon", "url": 5, "loft": ["north"] },
+                    { "url": "https://example.com/second.jar" }
+                  ]
+                }
+              ],
               "memoryMb": 6144
             }
             """;
@@ -50,19 +67,52 @@ namespace lunch.Tests.Blueprints
             Assert.Equal("Chesuya", blueprint.Name);
             Assert.Equal("Main pack", blueprint.Description);
             Assert.Equal(6144, blueprint.MemoryMb);
+
+            Assert.Equal("1.20.1", blueprint.Minecraft.Version);
+            AssertFile(
+                blueprint.Minecraft.File,
+                "0123456789abcdef0123456789abcdef01234567",
+                Web("https://example.com/1.20.1.json"));
+
+            Assert.Equal("neoforge", blueprint.Loader!.Type);
+            Assert.Equal("1.2.3", blueprint.Loader.Version);
+            AssertFile(
+                blueprint.Loader.File,
+                "89abcdef0123456789abcdef0123456789abcdef",
+                Web("https://example.com/installer.jar"));
+
+            Assert.Equal(["mods/first.jar", "mods/second.jar"], blueprint.Downloads.Select(d => d.Path));
+            AssertFile(
+                blueprint.Downloads[0].File,
+                "1111111111111111111111111111111111111111",
+                Web("https://example.com/first.jar"));
+            AssertFile(
+                blueprint.Downloads[1].File,
+                "2222222222222222222222222222222222222222",
+                new UnknownPlace("carrier-pigeon"),
+                Web("https://example.com/second.jar"));
+        }
+
+        [Fact]
+        public void Accepts_the_example_in_the_spec()
+        {
+            var spec = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "SPEC.md"));
+            var json = Regex.Match(spec, "```json(.*?)```", RegexOptions.Singleline).Groups[1].Value;
+            json = Regex.Replace(json, "(\"sha1\": )\"<[^>]*>\"", $"$1\"{new string('a', 40)}\"");
+            json = Regex.Replace(json, "(\"url\": )\"<[^>]*>\"", "$1\"https://example.com/file\"");
+            json = json.Replace("<exact version>", "1.2.3").Replace("<file id>", "abc");
+            Assert.DoesNotContain("<", json);
+            Write(json);
+
+            var download = Assert.Single(BlueprintReader.Read(folder).Downloads);
+
             Assert.Equal(
-                new LockedVersion(
-                    "1.20.1",
-                    new Uri("https://example.com/client.jar"),
-                    "0123456789abcdef0123456789abcdef01234567"),
-                blueprint.Minecraft);
-            Assert.Equal(
-                new LoaderVersion(
-                    "neoforge",
-                    "1.2.3",
-                    new Uri("https://example.com/installer.jar"),
-                    "89abcdef0123456789abcdef0123456789abcdef"),
-                blueprint.Loader);
+                [
+                    new UnknownPlace("google-drive"),
+                    new UnknownPlace("curseforge"),
+                    Web("https://example.com/my-mod-1.2.jar"),
+                ],
+                download.File.From);
         }
 
         [Fact]
@@ -71,6 +121,7 @@ namespace lunch.Tests.Blueprints
             var json = Valid();
             json.Remove("description");
             json.Remove("loader");
+            json.Remove("downloads");
             json.Remove("memoryMb");
             Write(json.ToJsonString());
 
@@ -78,6 +129,7 @@ namespace lunch.Tests.Blueprints
 
             Assert.Equal(string.Empty, blueprint.Description);
             Assert.Null(blueprint.Loader);
+            Assert.Empty(blueprint.Downloads);
             Assert.Null(blueprint.MemoryMb);
         }
 
@@ -151,17 +203,23 @@ namespace lunch.Tests.Blueprints
         [InlineData("name")]
         [InlineData("minecraft")]
         [InlineData("minecraft.version")]
-        [InlineData("minecraft.url")]
+        [InlineData("minecraft.from")]
+        [InlineData("minecraft.from[0].url")]
         [InlineData("minecraft.sha1")]
         [InlineData("loader.type")]
         [InlineData("loader.version")]
-        [InlineData("loader.url")]
+        [InlineData("loader.from")]
+        [InlineData("loader.from[0].url")]
         [InlineData("loader.sha1")]
+        [InlineData("downloads[1].path")]
+        [InlineData("downloads[1].sha1")]
+        [InlineData("downloads[1].from")]
+        [InlineData("downloads[1].from[1].url")]
         public void Names_the_field_that_is_missing(string field)
         {
             var json = Valid();
             var (parent, name) = Locate(json, field);
-            parent.Remove(name);
+            parent.AsObject().Remove(name);
             Write(json.ToJsonString());
 
             AssertRejected($"\"{field}\" is missing");
@@ -182,14 +240,24 @@ namespace lunch.Tests.Blueprints
         [InlineData("minecraft.version", "\"C:evil\"")]
         [InlineData("minecraft.version", "\"nul.1\"")]
         [InlineData("minecraft.version", "\"1.20.1 \"")]
-        [InlineData("minecraft.url", "\"client.jar\"")]
-        [InlineData("minecraft.url", "\"http://example.com/client.jar\"")]
-        [InlineData("minecraft.url", "\"file:///C:/client.jar\"")]
+        [InlineData("minecraft.from[0].url", "\"client.jar\"")]
+        [InlineData("minecraft.from[0].url", "\"http://example.com/client.jar\"")]
+        [InlineData("minecraft.from[0].url", "\"file:///C:/client.jar\"")]
         [InlineData("minecraft.sha1", "\"0123\"")]
         [InlineData("minecraft.sha1", "\"g123456789abcdef0123456789abcdef01234567\"")]
         [InlineData("loader", "[]")]
         [InlineData("loader.type", "\"neo/forge\"")]
         [InlineData("loader.version", "\"latest\"")]
+        [InlineData("loader.from", "[]")]
+        [InlineData("downloads", "{}")]
+        [InlineData("downloads[1]", "\"mods/second.jar\"")]
+        [InlineData("downloads[1].sha1", "\"0123\"")]
+        [InlineData("downloads[1].from", "[]")]
+        [InlineData("downloads[1].from", "{}")]
+        [InlineData("downloads[1].from[1]", "\"https://example.com/second.jar\"")]
+        [InlineData("downloads[1].from[1].url", "\"http://example.com/second.jar\"")]
+        [InlineData("downloads[1].from[1].type", "5")]
+        [InlineData("downloads[1].from[1].type", "\"\"")]
         [InlineData("memoryMb", "0")]
         [InlineData("memoryMb", "1.5")]
         [InlineData("memoryMb", "99999999999")]
@@ -205,11 +273,58 @@ namespace lunch.Tests.Blueprints
         [InlineData("Loader")]
         [InlineData("minecraft.hash")]
         [InlineData("loader.name")]
+        [InlineData("minecraft.url")]
+        [InlineData("loader.url")]
+        [InlineData("downloads[1].url")]
+        [InlineData("downloads[1].from[1].id")]
         public void Rejects_unknown_fields(string field)
         {
             Write(Change(field, "\"x\""));
 
             AssertRejected($"\"{field}\" is not a known field");
+        }
+
+        [Theory]
+        [InlineData("/mods/a.jar")]
+        [InlineData("mods/")]
+        [InlineData("mods//a.jar")]
+        [InlineData("./a.jar")]
+        [InlineData("../a.jar")]
+        [InlineData("mods/../../a.jar")]
+        [InlineData("..\\\\a.jar")]
+        [InlineData("mods\\\\a.jar")]
+        [InlineData("C:/a.jar")]
+        [InlineData("mods/a.jar:hidden")]
+        [InlineData("mods/nul.jar")]
+        [InlineData("mods /a.jar")]
+        public void Rejects_a_download_outside_the_pack(string path)
+        {
+            Write(Change("downloads[1].path", $"\"{path}\""));
+
+            AssertRejected("\"downloads[1].path\" must be a place inside the pack");
+        }
+
+        [Theory]
+        [InlineData("mods/first.jar")]
+        [InlineData("Mods/FIRST.jar")]
+        public void Rejects_two_downloads_to_the_same_path(string path)
+        {
+            Write(Change("downloads[1].path", $"\"{path}\""));
+
+            AssertRejected($"\"downloads[1].path\" is \"{path}\", which another download already uses");
+        }
+
+        [Theory]
+        [InlineData("mods/second.jar")]
+        [InlineData("Mods/SECOND.jar")]
+        public void Rejects_a_download_that_is_also_in_files(string bundled)
+        {
+            Write(ValidJson);
+            var file = Path.Combine(folder, "files", bundled);
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, "mod");
+
+            AssertRejected("\"downloads[1].path\" is \"mods/second.jar\", which is also in \"files\"");
         }
 
         [Fact]
@@ -273,6 +388,14 @@ namespace lunch.Tests.Blueprints
             Assert.Contains(expected, error.Message);
         }
 
+        private static void AssertFile(LockedFile file, string sha1, params Place[] from)
+        {
+            Assert.Equal(sha1, file.Sha1);
+            Assert.Equal(from, file.From);
+        }
+
+        private static WebPlace Web(string url) => new(new Uri(url));
+
         private static JsonObject Valid() => JsonNode.Parse(ValidJson)!.AsObject();
 
         // Puts the value in as raw text, so that it can also be something a JSON library refuses to write.
@@ -281,16 +404,30 @@ namespace lunch.Tests.Blueprints
             const string marker = "@@value@@";
             var json = Valid();
             var (parent, name) = Locate(json, field);
-            parent[name] = marker;
+
+            if (parent is JsonArray list)
+            {
+                list[int.Parse(name)] = marker;
+            }
+            else
+            {
+                parent[name] = marker;
+            }
 
             return json.ToJsonString().Replace($"\"{marker}\"", rawValue);
         }
 
-        private static (JsonObject Parent, string Name) Locate(JsonObject json, string field)
+        // Understands the names lunch uses in its messages, such as "downloads[1].from[0].url".
+        private static (JsonNode Parent, string Name) Locate(JsonNode json, string field)
         {
-            var parts = field.Split('.');
+            var parts = field.Split('.', '[').Select(part => part.TrimEnd(']')).ToArray();
 
-            return parts.Length == 1 ? (json, field) : (json[parts[0]]!.AsObject(), parts[1]);
+            foreach (var part in parts[..^1])
+            {
+                json = json is JsonArray list ? list[int.Parse(part)]! : json[part]!;
+            }
+
+            return (json, parts[^1]);
         }
 
         // Windows only lets administrators and developer mode create links. Without
