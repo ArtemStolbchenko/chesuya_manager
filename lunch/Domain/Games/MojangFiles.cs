@@ -14,12 +14,23 @@ namespace lunch.Models.Games
     /// <summary>What Mojang's version file says is needed to run one version.</summary>
     /// <param name="Libraries">Only what 64-bit Windows needs. All of them go on the class path.</param>
     /// <param name="JavaComponent">Mojang's name for a kind of Java, such as "java-runtime-gamma".</param>
+    /// <param name="Type">Such as "release".</param>
+    /// <param name="MainClass">Where Java starts the game.</param>
+    /// <param name="JavaArguments">
+    /// Go before the main class. In both lists, <see cref="StartCommand"/> still has to fill in
+    /// placeholders such as "${classpath}".
+    /// </param>
+    /// <param name="GameArguments">Go after the main class.</param>
     internal sealed record VersionFile(
         string Id,
         LockedFile Jar,
         IReadOnlyList<GameFile> Libraries,
         LockedFile AssetIndex,
-        string JavaComponent);
+        string JavaComponent,
+        string Type,
+        string MainClass,
+        IReadOnlyList<string> JavaArguments,
+        IReadOnlyList<string> GameArguments);
 
     /// <summary>
     /// Reads the files in which Mojang lists other files. Always chooses what 64-bit Windows
@@ -30,17 +41,26 @@ namespace lunch.Models.Games
         private const string System = "windows";
         private const string Architecture = "x86_64";
 
+        // The only version of Windows that Mojang's rules ask for. It also fits Windows 11, and
+        // lunch doesn't run on anything older.
+        private const string SystemVersion = "^10\\.";
+
         /// <exception cref="GameFilesException">The file is damaged, or of a kind lunch doesn't know.</exception>
         public static VersionFile ReadVersion(string path) => Read(path, "version file", root =>
         {
-            var libraries = root.RequiredList("libraries").Where(IsForThisSystem).Select(ReadLibrary);
+            var libraries = root.RequiredList("libraries").Where(l => IsForThisSystem(l)).Select(ReadLibrary);
+            var arguments = root.RequiredObject("arguments");
 
             return new VersionFile(
                 root.RequiredText("id"),
                 ReadFile(root.RequiredObject("downloads").RequiredObject("client")),
                 WithoutDuplicates(libraries),
                 ReadFile(root.RequiredObject("assetIndex")),
-                root.RequiredObject("javaVersion").RequiredText("component"));
+                root.RequiredObject("javaVersion").RequiredText("component"),
+                root.RequiredText("type"),
+                root.RequiredText("mainClass"),
+                ReadArguments(arguments, "jvm"),
+                ReadArguments(arguments, "game"));
         });
 
         /// <summary>The sounds, languages and so on. Their paths are made from their hashes.</summary>
@@ -88,13 +108,24 @@ namespace lunch.Models.Games
             return new GameFile(artifact.RequiredPath("path"), ReadFile(artifact));
         }
 
+        private static List<string> ReadArguments(JsonFields arguments, string name) =>
+            arguments.RequiredMixedList(name)
+                .SelectMany(argument => argument switch
+                {
+                    { Text: { } text } => [text],
+                    { Fields: { } fields } when IsForThisSystem(fields, isArgument: true) => fields.RequiredTexts("value"),
+                    _ => [],
+                })
+                .ToList();
+
         private static LockedFile ReadFile(JsonFields fields) =>
             new(fields.RequiredSha1("sha1"), [new WebPlace(fields.RequiredUrl("url"))]);
 
         /// <summary>No rules means yes. Otherwise the last rule that fits decides, and none means no.</summary>
-        private static bool IsForThisSystem(JsonFields library)
+        /// <param name="isArgument">Rules for arguments can say more than those for libraries.</param>
+        private static bool IsForThisSystem(JsonFields item, bool isArgument = false)
         {
-            if (library.OptionalList("rules") is not { } rules)
+            if (item.OptionalList("rules") is not { } rules)
                 return true;
 
             var allowed = false;
@@ -102,18 +133,25 @@ namespace lunch.Models.Games
             foreach (var rule in rules)
             {
                 // Guessing what an unknown rule means could leave out a file the game needs.
-                rule.RejectUnknown("action", "os");
+                rule.RejectUnknown(isArgument ? ["action", "os", "features"] : ["action", "os"]);
                 var action = rule.RequiredText("action");
 
                 if (action is not ("allow" or "disallow"))
                     throw rule.Invalid("action", "must be \"allow\" or \"disallow\"");
+
+                // Extras that a launcher can offer, such as the demo or a window size. lunch has none.
+                if (rule.OptionalObject("features") is not null)
+                    continue;
 
                 if (rule.OptionalObject("os") is { } os)
                 {
                     if (os.OptionalText("name") is { } name && name != System)
                         continue;
 
-                    os.RejectUnknown("name", "arch");
+                    os.RejectUnknown(isArgument ? ["name", "arch", "version"] : ["name", "arch"]);
+
+                    if (os.OptionalText("version") is not (null or SystemVersion))
+                        throw os.Invalid("version", "is a version of Windows that lunch doesn't know");
 
                     if (os.OptionalText("arch") is { } arch && arch != Architecture)
                         continue;

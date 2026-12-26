@@ -45,7 +45,10 @@
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="vm:BlueprintRowViewModel">
                             <DockPanel Margin="0,6">
-                                <Panel DockPanel.Dock="Right" Margin="12,0,0,0">
+                                <StackPanel DockPanel.Dock="Right"
+                                            Orientation="Horizontal"
+                                            Spacing="8"
+                                            Margin="12,0,0,0">
                                     <Button Content="Install"
                                             Command="{Binding $parent[UserControl].((vm:BlueprintListViewModel)DataContext).InstallCommand}"
                                             CommandParameter="{Binding}"
@@ -62,11 +65,15 @@
                                                      Maximum="{Binding Progress.Total, FallbackValue=1}"
                                                      Value="{Binding Progress.Finished, FallbackValue=0}"/>
                                     </StackPanel>
-                                    <TextBlock Text="Installed"
-                                               IsVisible="{Binding IsUpToDate}"
+                                    <Button Content="Play"
+                                            Command="{Binding $parent[UserControl].((vm:BlueprintListViewModel)DataContext).PlayCommand}"
+                                            CommandParameter="{Binding}"
+                                            IsVisible="{Binding CanPlay}"/>
+                                    <TextBlock Text="Playing"
+                                               IsVisible="{Binding IsPlaying}"
                                                VerticalAlignment="Center"
                                                Opacity="0.7"/>
-                                </Panel>
+                                </StackPanel>
                                 <StackPanel>
                                     <TextBlock Text="{Binding Name}" FontWeight="Bold" TextWrapping="Wrap"/>
                                     <TextBlock Text="{Binding Description}"

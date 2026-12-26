@@ -35,6 +35,7 @@ namespace lunch.Tests.ViewModels
             {
                 Assert.Equal("", window.Username);
                 Assert.Null(window.UsernameProblem);
+                Assert.Null(window.Blueprints.Username);
 
                 foreach (var typed in new[] { "A", "Al", "Ale", "AleX" })
                     window.Username = typed;
@@ -42,7 +43,11 @@ namespace lunch.Tests.ViewModels
                 Assert.Null(window.UsernameProblem);
             });
 
-            await RunAsync(window => Assert.Equal("AleX", window.Username));
+            await RunAsync(window =>
+            {
+                Assert.Equal("AleX", window.Username);
+                Assert.Equal("AleX", window.Blueprints.Username);
+            });
         }
 
         [Fact]
@@ -54,6 +59,7 @@ namespace lunch.Tests.ViewModels
             {
                 window.Username = "Alex!";
                 Assert.Contains("letters A to Z", window.UsernameProblem);
+                Assert.Null(window.Blueprints.Username);
             });
 
             await RunAsync(window =>

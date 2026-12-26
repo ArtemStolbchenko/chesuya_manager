@@ -40,6 +40,7 @@ namespace lunch.Models.Packs
         private readonly GameFiles gameFiles;
         private readonly Func<string, Stream> createFile;
         private readonly Action<string, string, bool> moveFile;
+        private readonly Func<StartCommand, Task<int>> run;
 
         /// <param name="lunchFolder">The folder that holds everything lunch keeps on this PC.</param>
         /// <param name="createFile">
@@ -48,13 +49,15 @@ namespace lunch.Models.Packs
         /// <param name="moveFile">
         /// Replaces how an update moves files, to test files in use and closing lunch halfway.
         /// </param>
+        /// <param name="run">Replaces <see cref="StartCommand.RunAsync"/> in tests.</param>
         public InstalledPacks(
             string lunchFolder,
             EventLog eventLog,
             Downloads downloads,
             GameFiles gameFiles,
             Func<string, Stream>? createFile = null,
-            Action<string, string, bool>? moveFile = null)
+            Action<string, string, bool>? moveFile = null,
+            Func<StartCommand, Task<int>>? run = null)
         {
             packsFolder = Path.Combine(lunchFolder, "packs");
             unfinishedFolder = Path.Combine(lunchFolder, "unfinished");
@@ -63,6 +66,7 @@ namespace lunch.Models.Packs
             this.gameFiles = gameFiles;
             this.createFile = createFile ?? CreateFile;
             this.moveFile = moveFile ?? File.Move;
+            this.run = run ?? (command => command.RunAsync());
         }
 
         /// <summary>Every installed pack. Needs neither the source nor the internet.</summary>

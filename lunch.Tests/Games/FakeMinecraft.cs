@@ -24,7 +24,22 @@ namespace lunch.Tests.Games
             Version = new JsonObject
             {
                 ["id"] = Id,
+                ["type"] = "release",
                 ["mainClass"] = "net.minecraft.client.main.Main",
+                ["arguments"] = new JsonObject
+                {
+                    ["jvm"] = new JsonArray(
+                        Argument(new JsonArray("-XstartOnFirstThread"), Rule("allow", "osx")),
+                        Argument("-Donly.windows=yes", Rule("allow", "windows")),
+                        "-Djava.library.path=${natives_directory}",
+                        "-cp",
+                        "${classpath}"),
+                    ["game"] = new JsonArray(
+                        "--username",
+                        "${auth_player_name}",
+                        "--gameDir",
+                        "${game_directory}"),
+                },
                 ["javaVersion"] = new JsonObject { ["component"] = "java-test", ["majorVersion"] = 17 },
                 ["downloads"] = new JsonObject
                 {
@@ -56,6 +71,10 @@ namespace lunch.Tests.Games
         public JsonObject Version { get; }
 
         public JsonArray Libraries => Version["libraries"]!.AsArray();
+
+        public JsonArray JavaArguments => Version["arguments"]!["jvm"]!.AsArray();
+
+        public JsonArray GameArguments => Version["arguments"]!["game"]!.AsArray();
 
         public JsonObject Assets { get; }
 
@@ -97,6 +116,9 @@ namespace lunch.Tests.Games
 
             return library;
         }
+
+        public static JsonObject Argument(JsonNode value, params JsonNode[] rules) =>
+            new() { ["rules"] = new JsonArray(rules), ["value"] = value };
 
         public static JsonObject Rule(string action, string? system = null, string? architecture = null)
         {

@@ -24,6 +24,7 @@ namespace lunch.ViewModels
     {
         private int latestListing;
         private string? installingId;
+        private string? playingId;
         private InstallProgress? installProgress;
         private int finishedInstalls;
         private IReadOnlyList<Pack> installed = [];
@@ -49,6 +50,11 @@ namespace lunch.ViewModels
         /// <summary>What there is to know about the shown blueprints, or null if nothing.</summary>
         [ObservableProperty]
         private string? note;
+
+        /// <summary>The name to play with. Null while there is no valid one, and then Play is off.</summary>
+        [ObservableProperty]
+        [NotifyCanExecuteChangedFor(nameof(PlayCommand))]
+        private string? username;
 
         /// <summary>Where the blueprints come from.</summary>
         public string? Place => Folder ?? Repo;
@@ -108,6 +114,27 @@ namespace lunch.ViewModels
 
             await FindUpdatesAsync();
         }
+
+        /// <summary>One at a time: all Play buttons are off until the game is closed.</summary>
+        [RelayCommand(CanExecute = nameof(HasUsername))]
+        private async Task Play(BlueprintRowViewModel row)
+        {
+            if (!row.CanPlay || Username is not { } name)
+                return;
+
+            playingId = row.Id;
+            row.IsPlaying = true;
+
+            await packs.PlayAsync(row.Pack!, name);
+
+            playingId = null;
+
+            // The list may have been made again in the meantime.
+            foreach (var current in Blueprints)
+                current.IsPlaying = false;
+        }
+
+        private bool HasUsername() => Username is not null;
 
         /// <summary>Compares the shown packs with their blueprints.</summary>
         private async Task FindUpdatesAsync()
@@ -250,6 +277,9 @@ namespace lunch.ViewModels
                 row.IsInstalling = true;
                 row.Progress = installProgress;
             }
+
+            foreach (var row in rows)
+                row.IsPlaying = HasId(row, playingId);
 
             return rows;
         }

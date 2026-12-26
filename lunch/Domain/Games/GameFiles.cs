@@ -18,6 +18,7 @@ namespace lunch.Models.Games
     /// &lt;version&gt;/&lt;version&gt;.json   Mojang's version file, see <see cref="MojangFiles.ReadVersion"/>
     /// &lt;version&gt;/&lt;version&gt;.jar    the game
     /// java.json                  Mojang's list of Java's files
+    /// natives/                   what the game unpacks for itself while it runs
     /// </code>
     /// Shared between packs:
     /// <code>
@@ -80,6 +81,70 @@ namespace lunch.Models.Games
                     throw;
                 }
             });
+
+        /// <summary>
+        /// Finds everything that starting a prepared version needs. Never downloads or changes
+        /// anything. Works in the background.
+        /// </summary>
+        /// <param name="folder">Where <see cref="PrepareAsync"/> prepared it.</param>
+        /// <param name="versionSha1">The hash of its version file.</param>
+        /// <exception cref="GameFilesException">Something is missing or was changed.</exception>
+        /// <exception cref="IOException">A file can't be read.</exception>
+        /// <exception cref="UnauthorizedAccessException">A file can't be read.</exception>
+        public Task<PreparedGame> FindAsync(string version, string versionSha1, string folder) =>
+            Task.Run(() => Find(version, versionSha1, folder));
+
+        private PreparedGame Find(string versionId, string versionSha1, string folder)
+        {
+            var versionPath = Path.Combine(folder, versionId, versionId + ".json");
+
+            if (HashOf(versionPath) != versionSha1)
+                throw Changed(versionPath);
+
+            var version = MojangFiles.ReadVersion(versionPath);
+            var assets = Path.Combine(sharedFolder, "assets");
+            var classPath = version.Libraries
+                .Select(library => SystemPath(sharedFolder, "libraries", library.Path))
+                .Append(Path.Combine(folder, versionId, versionId + ".jar"))
+                .ToList();
+
+            // Taken from the pack and not from JavaLists, which a newer lunch may have changed.
+            var javaList = Path.Combine(folder, JavaListFileName);
+            var java = Path.Combine(sharedFolder, "java", HashOf(javaList), "bin", "javaw.exe");
+            var assetIndex = Path.Combine(assets, "indexes", version.AssetIndex.Sha1 + ".json");
+
+            if (classPath.Concat([javaList, java, assetIndex]).FirstOrDefault(f => !File.Exists(f)) is { } missing)
+                throw Changed(missing);
+
+            return new PreparedGame(
+                version.Id,
+                version.Type,
+                java,
+                version.JavaArguments,
+                classPath,
+                version.MainClass,
+                version.GameArguments,
+                assets,
+                version.AssetIndex.Sha1,
+                Path.Combine(folder, "natives"));
+        }
+
+        /// <summary>Empty if the file is missing.</summary>
+        private static string HashOf(string path)
+        {
+            if (!File.Exists(path))
+                return "";
+
+            using var stream = File.OpenRead(path);
+            return Convert.ToHexStringLower(SHA1.HashData(stream));
+        }
+
+        /// <summary>With the separators of this PC, instead of the / in Mojang's files.</summary>
+        private static string SystemPath(params string[] parts) =>
+            Path.Combine(parts).Replace('/', Path.DirectorySeparatorChar);
+
+        private static GameFilesException Changed(string path) =>
+            new($"A file it needs is missing or was changed: \"{path}\".");
 
         private async Task PrepareOrThrowAsync(
             LockedVersion minecraft, string folder, string? pack, Action<int, int>? progress)

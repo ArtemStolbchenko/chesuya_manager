@@ -1,6 +1,7 @@
 using lunch.Models.Blueprints;
 using lunch.Models.Downloading;
 using lunch.Models.Events;
+using lunch.Models.Games;
 using lunch.Models.Packs;
 using lunch.Models.Sources;
 using lunch.Persistence;
@@ -27,6 +28,8 @@ namespace lunch.Tests.ViewModels
         private readonly FakePlaces places = new();
         private readonly FakeMinecraft minecraft;
         private readonly LockedVersion version;
+        private readonly TaskCompletionSource<StartCommand> started = new();
+        private readonly TaskCompletionSource<int> gameClosed = new();
         private Settings settings;
         private BlueprintListViewModel window;
 
@@ -256,7 +259,7 @@ namespace lunch.Tests.ViewModels
             repo.Answer = () => Task.FromResult(List(Usable("a"), Usable("b")));
             await window.ListAsync();
             await window.InstallCommand.ExecuteAsync(window.Blueprints[0]);
-            Assert.Equal((true, false), (window.Blueprints[0].IsUpToDate, window.Blueprints[0].CanUpdate));
+            Assert.Equal((true, false), (window.Blueprints[0].CanPlay, window.Blueprints[0].CanUpdate));
 
             var file = Path.Combine(root, "source", "a", "files", "mods", "new.jar");
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
@@ -264,14 +267,47 @@ namespace lunch.Tests.ViewModels
             await window.ListAsync();
 
             Assert.Equal([true, false], window.Blueprints.Select(row => row.CanUpdate));
-            Assert.False(window.Blueprints[0].IsUpToDate);
+            Assert.True(window.Blueprints[0].CanPlay);
             var installed = Path.Combine(root, "packs", "a", "game", "mods", "new.jar");
             Assert.False(File.Exists(installed));
 
             await window.InstallCommand.ExecuteAsync(window.Blueprints[0]);
 
             Assert.True(File.Exists(installed));
-            Assert.Equal((true, false), (window.Blueprints[0].IsUpToDate, window.Blueprints[0].CanUpdate));
+            Assert.Equal((true, false), (window.Blueprints[0].CanPlay, window.Blueprints[0].CanUpdate));
+        }
+
+        [Fact]
+        public async Task Play_is_off_without_a_valid_username_and_during_the_game()
+        {
+            source.Answer = () => Task.FromResult(List(Usable("a"), Usable("b")));
+            await window.ChooseAsync("/packs");
+            await window.InstallCommand.ExecuteAsync(window.Blueprints[0]);
+            var row = window.Blueprints[0];
+            Assert.Equal([true, false], window.Blueprints.Select(r => r.CanPlay));
+            Assert.False(window.PlayCommand.CanExecute(row));
+
+            window.Username = "Notch";
+            Assert.True(window.PlayCommand.CanExecute(row));
+            window.Username = null;
+            Assert.False(window.PlayCommand.CanExecute(row));
+
+            window.Username = "Notch";
+            var playing = window.PlayCommand.ExecuteAsync(row);
+            Assert.Contains("Notch", (await started.Task).Arguments);
+            Assert.False(window.PlayCommand.CanExecute(row));
+
+            // Rows that are made again show it too.
+            await window.ListAsync();
+            row = window.Blueprints[0];
+            Assert.Equal((true, false, false), (row.IsPlaying, row.CanPlay, row.CanUpdate));
+            Assert.False(window.Blueprints[1].IsPlaying);
+
+            gameClosed.SetResult(0);
+            await playing;
+
+            Assert.Equal((false, true), (row.IsPlaying, row.CanPlay));
+            Assert.True(window.PlayCommand.CanExecute(row));
         }
 
         [Fact]
@@ -334,10 +370,16 @@ namespace lunch.Tests.ViewModels
 
         private (Settings, BlueprintListViewModel) Start()
         {
-            var started = new Settings(Path.Combine(root, "settings.json"), log);
+            var saved = new Settings(Path.Combine(root, "settings.json"), log);
             var downloads = new Downloads([places], log, Path.Combine(root, "downloads"), FakePlaces.Quick);
-            var packs = new InstalledPacks(root, log, downloads, minecraft.Files(root, downloads, log));
-            return (started, new BlueprintListViewModel(source, repo, packs, started, log));
+            var packs = new InstalledPacks(root, log, downloads, minecraft.Files(root, downloads, log), run: Run);
+            return (saved, new BlueprintListViewModel(source, repo, packs, saved, log));
+        }
+
+        private Task<int> Run(StartCommand command)
+        {
+            started.SetResult(command);
+            return gameClosed.Task;
         }
 
         private static IReadOnlyList<ListedBlueprint> List(params ListedBlueprint[] blueprints) => blueprints;
