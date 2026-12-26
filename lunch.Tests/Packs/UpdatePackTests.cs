@@ -4,6 +4,7 @@ using lunch.Models.Events;
 using lunch.Models.Packs;
 using lunch.Models.Sources;
 using lunch.Tests.Downloading;
+using lunch.Tests.Games;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -26,6 +27,8 @@ namespace lunch.Tests.Packs
         private readonly ConcurrentQueue<LogEvent> reported = [];
         private readonly FakePlaces places = new();
         private readonly Downloads downloads;
+        private readonly FakeMinecraft minecraft;
+        private readonly LockedVersion version;
         private readonly InstalledPacks packs;
 
         public UpdatePackTests()
@@ -36,6 +39,8 @@ namespace lunch.Tests.Packs
             log = new EventLog(Path.Combine(root, "events.jsonl"));
             log.Reported += reported.Enqueue;
             downloads = new Downloads([places], log, Path.Combine(root, "kept"), FakePlaces.Quick);
+            minecraft = new FakeMinecraft(places);
+            version = minecraft.Publish();
             packs = Packs();
         }
 
@@ -464,7 +469,12 @@ namespace lunch.Tests.Packs
         private UsableBlueprint? blueprint;
 
         private InstalledPacks Packs(Action<string, string, bool>? moveFile = null, string? folder = null) =>
-            new(folder ?? lunchFolder, log, downloads, moveFile: moveFile);
+            new(
+                folder ?? lunchFolder,
+                log,
+                downloads,
+                minecraft.Files(folder ?? lunchFolder, downloads, log),
+                moveFile: moveFile);
 
         /// <summary>Adds, replaces and removes files, also in folders that are new or need to go.</summary>
         private async Task<(string[] Before, string[] After)> PrepareBigUpdateAsync()
@@ -554,7 +564,7 @@ namespace lunch.Tests.Packs
                     "chesuya",
                     "Chesuya",
                     "",
-                    new LockedVersion("1.20.1", new LockedFile("minecraft-hash", [])),
+                    version,
                     new LoaderVersion("neoforge", "1.2.3", new LockedFile("loader-hash", [])),
                     downloaded.Select(d => new Download(
                         d.Path,

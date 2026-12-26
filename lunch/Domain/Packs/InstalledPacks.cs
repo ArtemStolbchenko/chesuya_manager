@@ -1,6 +1,7 @@
 using lunch.Models.Blueprints;
 using lunch.Models.Downloading;
 using lunch.Models.Events;
+using lunch.Models.Games;
 using lunch.Models.Sources;
 using System;
 using System.Collections.Generic;
@@ -36,6 +37,7 @@ namespace lunch.Models.Packs
         private readonly string unfinishedFolder;
         private readonly EventLog eventLog;
         private readonly Downloads downloads;
+        private readonly GameFiles gameFiles;
         private readonly Func<string, Stream> createFile;
         private readonly Action<string, string, bool> moveFile;
 
@@ -50,6 +52,7 @@ namespace lunch.Models.Packs
             string lunchFolder,
             EventLog eventLog,
             Downloads downloads,
+            GameFiles gameFiles,
             Func<string, Stream>? createFile = null,
             Action<string, string, bool>? moveFile = null)
         {
@@ -57,6 +60,7 @@ namespace lunch.Models.Packs
             unfinishedFolder = Path.Combine(lunchFolder, "unfinished");
             this.eventLog = eventLog;
             this.downloads = downloads;
+            this.gameFiles = gameFiles;
             this.createFile = createFile ?? CreateFile;
             this.moveFile = moveFile ?? File.Move;
         }
@@ -110,10 +114,15 @@ namespace lunch.Models.Packs
             {
                 using var stream = new FileStream(
                     path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-                return new Pack(
+                var pack = new Pack(
                     folder,
                     JsonSerializer.Deserialize<PackRecord>(stream, JsonOptions)
                         ?? throw new JsonException("The file is empty."));
+
+                if (pack.Problem is { } problem)
+                    eventLog.Warning(problem, pack: pack.Id, file: folder);
+
+                return pack;
             }
             catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
             {
@@ -181,12 +190,16 @@ namespace lunch.Models.Packs
                     files.AddRange(FilesOf(blueprint.Downloads));
                 }
 
+                await PrepareGameAsync(
+                    blueprint.Minecraft, Path.Combine(unfinished, Pack.VersionsFolderName), listed.Id, progress);
+
                 var record = new PackRecord(
                     blueprint.Name,
                     MinecraftOf(blueprint),
                     LoaderOf(blueprint),
                     blueprint.MemoryMb,
-                    files);
+                    files,
+                    HasMinecraft: true);
                 Save(record, Path.Combine(unfinished, Pack.RecordFileName));
 
                 Directory.CreateDirectory(packsFolder);
@@ -278,6 +291,23 @@ namespace lunch.Models.Packs
                             path[..end]);
                     }
                 }
+            }
+        }
+
+        private async Task PrepareGameAsync(
+            LockedVersion minecraft, string folder, string packId, IProgress<InstallProgress>? progress)
+        {
+            try
+            {
+                await gameFiles.PrepareAsync(
+                    minecraft,
+                    folder,
+                    packId,
+                    (finished, total) => progress?.Report(new InstallProgress(finished, total, IsMinecraft: true)));
+            }
+            catch (Exception e) when (e is GameFilesException or DownloadFailedException)
+            {
+                throw new InstallFailedException(e.Message, cause: e);
             }
         }
 
