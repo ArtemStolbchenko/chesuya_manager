@@ -5,6 +5,7 @@ using lunch.Models.Packs;
 using lunch.Models.Sources;
 using lunch.Persistence;
 using lunch.Tests.Downloading;
+using lunch.Tests.Games;
 using lunch.ViewModels;
 using System;
 using System.Collections.Concurrent;
@@ -23,6 +24,8 @@ namespace lunch.Tests.ViewModels
         private readonly ConcurrentQueue<LogEvent> reported = [];
         private readonly FakeSource source = new();
         private readonly FakePlaces places = new();
+        private readonly FakeMinecraft minecraft;
+        private readonly LockedVersion version;
         private Settings settings;
         private BlueprintListViewModel window;
 
@@ -30,6 +33,8 @@ namespace lunch.Tests.ViewModels
         {
             log = new EventLog(Path.Combine(root, "events.jsonl"));
             log.Reported += reported.Enqueue;
+            minecraft = new FakeMinecraft(places);
+            version = minecraft.Publish();
             (settings, window) = Start();
         }
 
@@ -190,6 +195,23 @@ namespace lunch.Tests.ViewModels
         }
 
         [Fact]
+        public async Task Pack_without_Minecraft_is_not_called_installed()
+        {
+            source.Answer = () => Task.FromResult(List(Usable("a")));
+            await window.ChooseAsync("/packs");
+            await window.InstallCommand.ExecuteAsync(window.Blueprints[0]);
+            var record = Path.Combine(root, "packs", "a", "pack.json");
+            File.WriteAllText(
+                record, File.ReadAllText(record).Replace("\"hasMinecraft\": true", "\"hasMinecraft\": false"));
+
+            await window.ListAsync();
+
+            var row = Assert.Single(window.Blueprints);
+            Assert.Equal((false, false), (row.IsInstalled, row.CanInstall));
+            Assert.Contains("without Minecraft", row.Problem);
+        }
+
+        [Fact]
         public async Task Progress_is_shown_until_the_install_is_done()
         {
             var usable = Usable("a");
@@ -199,13 +221,13 @@ namespace lunch.Tests.ViewModels
             await window.ChooseAsync("/packs");
             places.Files["slow"] = "abc";
             var goOn = new TaskCompletionSource();
-            places.Before = () => goOn.Task;
+            places.Before = () => places.Asked.Last() == "slow" ? goOn.Task : Task.CompletedTask;
 
             var installing = window.InstallCommand.ExecuteAsync(window.Blueprints[0]);
 
             try
             {
-                for (var i = 0; i < 500 && window.Blueprints[0].Progress is null; i++)
+                for (var i = 0; i < 500 && window.Blueprints[0].Progress is not { IsMinecraft: false }; i++)
                     await Task.Delay(10);
 
                 Assert.Equal(new InstallProgress(0, 1), window.Blueprints[0].Progress);
@@ -228,12 +250,13 @@ namespace lunch.Tests.ViewModels
         private UsableBlueprint Usable(string id) => new(
             Path.Combine(root, "source", id),
             new Blueprint(
-                id, $"Pack {id}", "", new LockedVersion("1.20.1", new LockedFile("", [])), null, [], null));
+                id, $"Pack {id}", "", version, null, [], null));
 
         private (Settings, BlueprintListViewModel) Start()
         {
             var started = new Settings(Path.Combine(root, "settings.json"), log);
-            var packs = new InstalledPacks(root, log, new Downloads([places], log));
+            var downloads = new Downloads([places], log);
+            var packs = new InstalledPacks(root, log, downloads, minecraft.Files(root, downloads, log));
             return (started, new BlueprintListViewModel(source, packs, started, log));
         }
 

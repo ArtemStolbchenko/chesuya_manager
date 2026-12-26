@@ -17,6 +17,8 @@ means. Work on one ticket at a time and update its status and checkboxes.
 - Build: `dotnet build lunch.sln`
 - Test: `dotnet test lunch.sln`
 - Run: `dotnet run --project lunch`
+- Test with the real servers: the same as Test, with `LUNCH_REAL_SERVERS=1` set. Downloads
+  a whole Minecraft, so it isn't part of CI
 
 CI builds and tests Debug and Release on every pull request. If you can't build locally
 (no NuGet access), say so and rely on CI. Never report a build as passing
@@ -32,6 +34,8 @@ without having seen it pass.
 - `lunch/Domain/Packs`: the installed packs, and installing one from a blueprint
 - `lunch/Domain/Downloading`: `Downloads` gets a file by its hash from a list of
   places. Each kind of place has an `IPlaceHandler`, like `WebHandler`
+- `lunch/Domain/Games`: `GameFiles` prepares one exact Minecraft, with its libraries,
+  assets and Java for 64-bit Windows. The exact Java is chosen in `JavaLists`
 - `lunch/Domain/Internet`: `Network`, the only code that may open a connection. A
   test fails if other code uses `System.Net` or `LibGit2Sharp`
 - `lunch/Domain/Players`: what counts as a valid username

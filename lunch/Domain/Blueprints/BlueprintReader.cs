@@ -103,7 +103,7 @@ namespace lunch.Models.Blueprints
         {
             fields.RejectUnknown("type", "version", "sha1", "from");
 
-            return new LoaderVersion(ReadFolderName(fields, "type"), ReadVersion(fields), ReadFile(fields));
+            return new LoaderVersion(fields.RequiredFolderName("type"), ReadVersion(fields), ReadFile(fields));
         }
 
         private static List<Download> ReadDownloads(IReadOnlyList<JsonFields> items)
@@ -115,7 +115,7 @@ namespace lunch.Models.Blueprints
             {
                 fields.RejectUnknown("path", "sha1", "from");
 
-                var path = ReadPath(fields);
+                var path = fields.RequiredPath("path");
 
                 if (!paths.Add(path))
                 {
@@ -128,18 +128,9 @@ namespace lunch.Models.Blueprints
             return downloads;
         }
 
-        private static string ReadPath(JsonFields fields)
-        {
-            var path = fields.RequiredText("path");
-
-            return path.Split('/').All(name => name.Length > 0 && IsSafeOnWindows(name))
-                ? path
-                : throw fields.Invalid("path", "must be a place inside the pack, such as \"mods/my-mod.jar\"");
-        }
-
         private static LockedFile ReadFile(JsonFields fields)
         {
-            var sha1 = ReadSha1(fields);
+            var sha1 = fields.RequiredSha1("sha1");
             var places = fields.RequiredList("from");
 
             return places.Count > 0
@@ -157,33 +148,16 @@ namespace lunch.Models.Blueprints
 
             fields.RejectUnknown("type", "url");
 
-            return new WebPlace(ReadUrl(fields));
+            return new WebPlace(fields.RequiredUrl("url"));
         }
 
         private static string ReadVersion(JsonFields fields)
         {
-            var version = ReadFolderName(fields, "version");
+            var version = fields.RequiredFolderName("version");
 
             return version.StartsWith("latest", StringComparison.OrdinalIgnoreCase)
                 ? throw fields.Invalid("version", "must be an exact version, not \"latest\"")
                 : version;
-        }
-
-        private static Uri ReadUrl(JsonFields fields)
-        {
-            return Uri.TryCreate(fields.RequiredText("url"), UriKind.Absolute, out var url)
-                && url.Scheme == Uri.UriSchemeHttps
-                    ? url
-                    : throw fields.Invalid("url", "must be an https address");
-        }
-
-        private static string ReadSha1(JsonFields fields)
-        {
-            var sha1 = fields.RequiredText("sha1");
-
-            return sha1.Length == 40 && sha1.All(char.IsAsciiHexDigit)
-                ? sha1.ToLowerInvariant()
-                : throw fields.Invalid("sha1", "must be 40 characters, using only 0-9 and a-f");
         }
 
         private static int? ReadMemory(JsonFields root)
@@ -191,37 +165,6 @@ namespace lunch.Models.Blueprints
             var memory = root.OptionalNumber("memoryMb");
 
             return memory is null or > 0 ? memory : throw root.Invalid("memoryMb", "must be above 0");
-        }
-
-        /// <summary>
-        /// Versions and loader types become folder names, so they must not be able to
-        /// point anywhere else.
-        /// </summary>
-        private static string ReadFolderName(JsonFields fields, string name)
-        {
-            var text = fields.RequiredText(name);
-
-            return IsSafeOnWindows(text)
-                ? text
-                : throw fields.Invalid(name, "can't be used as a folder name");
-        }
-
-        // Not Path.GetInvalidFileNameChars(), which gives a different answer on Linux,
-        // where the tests run.
-        private static bool IsSafeOnWindows(string name)
-        {
-            string[] reserved =
-            [
-                "CON", "PRN", "AUX", "NUL",
-                "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
-                "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
-            ];
-
-            return !name.Any(c => char.IsControl(c) || "<>:\"/\\|?*".Contains(c))
-                && !name.StartsWith(' ')
-                && !name.EndsWith(' ')
-                && !name.EndsWith('.')
-                && !reserved.Contains(name.Split('.')[0].TrimEnd(), StringComparer.OrdinalIgnoreCase);
         }
 
         /// <summary>

@@ -12,7 +12,7 @@ namespace lunch.ViewModels
     {
         /// <summary>Null if it isn't installed.</summary>
         [ObservableProperty]
-        [NotifyPropertyChangedFor(nameof(Name), nameof(IsInstalled), nameof(CanInstall))]
+        [NotifyPropertyChangedFor(nameof(Name), nameof(Problem), nameof(IsInstalled), nameof(CanInstall))]
         private Pack? pack;
 
         [ObservableProperty]
@@ -33,15 +33,19 @@ namespace lunch.ViewModels
 
         public string? Description => Usable?.Blueprint.Description;
 
-        /// <summary>Why the blueprint can't be used, or null if there is nothing to say.</summary>
-        public string? Problem => (listed as BrokenBlueprint)?.Problem;
+        /// <summary>Why the pack or the blueprint can't be used, or null if there is nothing to say.</summary>
+        public string? Problem => Pack?.Problem ?? (listed as BrokenBlueprint)?.Problem;
 
-        public bool IsInstalled => Pack is not null;
+        /// <summary>False for a pack that is there, but can't be played.</summary>
+        public bool IsInstalled => Pack is { Problem: null };
 
-        public string InstallingText => Progress is { } p
-            ? $"Installing, {p.Finished} of {p.Total} files downloaded"
-            : "Installing...";
+        public string InstallingText => Progress switch
+        {
+            { IsMinecraft: true } p => $"Getting Minecraft, {p.Finished} of {p.Total} files ready",
+            { } p => $"Installing, {p.Finished} of {p.Total} files downloaded",
+            null => "Installing...",
+        };
 
-        public bool CanInstall => Usable is not null && !IsInstalled && !IsInstalling;
+        public bool CanInstall => Usable is not null && Pack is null && !IsInstalling;
     }
 }
