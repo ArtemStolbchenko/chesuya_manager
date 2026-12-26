@@ -127,6 +127,34 @@ namespace lunch.Models.Blueprints
                 : throw Invalid(name, "must be a list");
         }
 
+        /// <summary>For lists in which some items are a text and others an object.</summary>
+        public IReadOnlyList<(string? Text, JsonFields? Fields)> RequiredMixedList(string name)
+        {
+            var value = Find(name) ?? throw Missing(name);
+
+            return value.ValueKind == JsonValueKind.Array
+                ? value.EnumerateArray()
+                    .Select((item, i) => item.ValueKind == JsonValueKind.String
+                        ? (item.GetString(), (JsonFields?)null)
+                        : (null, new JsonFields(item, $"{FullName(name)}[{i}]")))
+                    .ToList()
+                : throw Invalid(name, "must be a list");
+        }
+
+        /// <summary>One text, or a list of them.</summary>
+        public IReadOnlyList<string> RequiredTexts(string name)
+        {
+            var value = Find(name) ?? throw Missing(name);
+
+            if (value.ValueKind == JsonValueKind.String)
+                return [value.GetString()!];
+
+            return value.ValueKind == JsonValueKind.Array
+                && value.EnumerateArray().All(item => item.ValueKind == JsonValueKind.String)
+                    ? value.EnumerateArray().Select(item => item.GetString()!).ToList()
+                    : throw Invalid(name, "must be text or a list of texts");
+        }
+
         /// <summary>Without this, a typo such as "loadr" would silently remove the loader.</summary>
         public void RejectUnknown(params string[] known)
         {

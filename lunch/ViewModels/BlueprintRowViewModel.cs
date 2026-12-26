@@ -13,17 +13,21 @@ namespace lunch.ViewModels
         /// <summary>Null if it isn't installed.</summary>
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(Name), nameof(Problem), nameof(IsInstalled), nameof(CanInstall))]
-        [NotifyPropertyChangedFor(nameof(CanUpdate), nameof(IsUpToDate), nameof(InstallingText))]
+        [NotifyPropertyChangedFor(nameof(CanUpdate), nameof(CanPlay), nameof(InstallingText))]
         private Pack? pack;
 
         /// <summary>Also true while it is being updated.</summary>
         [ObservableProperty]
-        [NotifyPropertyChangedFor(nameof(CanInstall), nameof(CanUpdate), nameof(IsUpToDate))]
+        [NotifyPropertyChangedFor(nameof(CanInstall), nameof(CanUpdate), nameof(CanPlay))]
         private bool isInstalling;
+
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(CanUpdate), nameof(CanPlay))]
+        private bool isPlaying;
 
         /// <summary>Whether the blueprint changed since the pack was installed or updated.</summary>
         [ObservableProperty]
-        [NotifyPropertyChangedFor(nameof(CanUpdate), nameof(IsUpToDate))]
+        [NotifyPropertyChangedFor(nameof(CanUpdate))]
         private bool hasUpdate;
 
         /// <summary>Null if nothing is being downloaded.</summary>
@@ -55,10 +59,10 @@ namespace lunch.ViewModels
 
         public bool CanInstall => Usable is not null && Pack is null && !IsInstalling;
 
-        public bool CanUpdate => Usable is not null && IsInstalled && HasUpdate && !IsInstalling;
+        public bool CanUpdate => Usable is not null && IsInstalled && HasUpdate && !IsInstalling && !IsPlaying;
 
-        /// <summary>Installed, and nothing to do as far as lunch knows.</summary>
-        public bool IsUpToDate => IsInstalled && !HasUpdate && !IsInstalling;
+        /// <summary>Also with an update waiting, because those are never forced.</summary>
+        public bool CanPlay => IsInstalled && !IsInstalling && !IsPlaying;
 
         private string Doing => IsInstalled ? "Updating" : "Installing";
     }

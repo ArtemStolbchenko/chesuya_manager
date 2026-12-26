@@ -267,6 +267,7 @@ importing, exporting to a folder, and installing from a full copy.
   packs\<id>\
     pack.json         versions, hashes, and which files came from the blueprint
     versions\         this pack's Minecraft jar and loader
+    update.lock       held by lunch while the pack is being updated or played
     game\             mods, config, worlds and everything else
     update\           only during an update: the old files, to put back if it fails
 ```
@@ -330,6 +331,7 @@ the pack as it was.
   case, is a different player with a different inventory.
 - Works in singleplayer and on servers with `online-mode=false`. Such servers
   can't verify who is joining, so anyone who can reach one can use any name.
+- One pack at a time. A pack can't be updated while its game is running.
 - lunch doesn't check that a player owns the game. It is meant for people who do.
 
 ## Flow 4: export (later)

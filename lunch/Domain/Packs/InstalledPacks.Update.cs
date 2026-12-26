@@ -12,7 +12,7 @@ namespace lunch.Models.Packs
     /// <summary>Updating an installed pack. <see cref="UpdatePlan"/> has the rules.</summary>
     internal sealed partial class InstalledPacks
     {
-        // Held by the lunch window that is changing the pack.
+        // Held by the lunch window that is changing or playing the pack.
         private const string PackLockName = "update";
 
         /// <summary>
@@ -80,8 +80,8 @@ namespace lunch.Models.Packs
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 eventLog.Problem(
-                    $"{name} wasn't updated, because its folder can't be used. Check that it isn't being updated "
-                        + $"in another lunch window, and try again. Reason: {e.Message}",
+                    $"{name} wasn't updated, because its folder can't be used. Check that it isn't being played or "
+                        + $"updated in another lunch window, and try again. Reason: {e.Message}",
                     pack: listed.Id);
                 return Read(folder);
             }
@@ -170,7 +170,7 @@ namespace lunch.Models.Packs
         }
 
         /// <summary>
-        /// Downloads only what the update needs. The player may play during that, so the plan is made
+        /// Downloads only what the update needs. The player may change files during that, so the plan is made
         /// again afterwards.
         /// </summary>
         private async Task<UpdatePlan> PlanAndDownloadAsync(

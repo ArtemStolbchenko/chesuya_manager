@@ -84,6 +84,7 @@
                     <StackPanel Spacing="6">
                         <TextBlock Text="Username"/>
                         <TextBox Text="{Binding Username}"
+                                 PlaceholderText="Type a username to play"
                                  AutomationProperties.Name="Username"/>
                         <TextBlock Text="{Binding UsernameProblem}"
                                    IsVisible="{Binding UsernameProblem, Converter={x:Static ObjectConverters.IsNotNull}}"
