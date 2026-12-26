@@ -4,7 +4,7 @@
 
 **Blocked by:** 06 (Install mods from web addresses)
 
-**Status:** needs-info
+**Status:** ready-for-agent
 
 **Tested at:** turning a test folder into a blueprint, with a fake Modrinth
 
@@ -13,4 +13,4 @@
 - [ ] Files in `files/` that are larger than GitHub allows are named in a warning.
 - [ ] The original folder isn't changed.
 
-**Open question:** This is not in `SPEC.md` for the first version. It takes a small part of steps 12 and 13 forward, because writing Chesuya's blueprint by hand isn't realistic. Artem decides.
+**Decided:** Artem wants this in the first version. It takes a small part of steps 12 and 13 in `SPEC.md` forward, because writing Chesuya's blueprint by hand isn't realistic.

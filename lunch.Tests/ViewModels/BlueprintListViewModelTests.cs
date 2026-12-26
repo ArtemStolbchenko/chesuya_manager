@@ -1,0 +1,251 @@
+using lunch.Models.Blueprints;
+using lunch.Models.Downloading;
+using lunch.Models.Events;
+using lunch.Models.Packs;
+using lunch.Models.Sources;
+using lunch.Persistence;
+using lunch.Tests.Downloading;
+using lunch.ViewModels;
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using Xunit;
+
+namespace lunch.Tests.ViewModels
+{
+    public sealed class BlueprintListViewModelTests : IDisposable
+    {
+        private readonly string root = Directory.CreateTempSubdirectory("lunch-tests-").FullName;
+        private readonly EventLog log;
+        private readonly ConcurrentQueue<LogEvent> reported = [];
+        private readonly FakeSource source = new();
+        private readonly FakePlaces places = new();
+        private Settings settings;
+        private BlueprintListViewModel window;
+
+        public BlueprintListViewModelTests()
+        {
+            log = new EventLog(Path.Combine(root, "events.jsonl"));
+            log.Reported += reported.Enqueue;
+            (settings, window) = Start();
+        }
+
+        public void Dispose()
+        {
+            settings.Dispose();
+            log.Dispose();
+            Directory.Delete(root, recursive: true);
+        }
+
+        [Fact]
+        public async Task First_start_asks_for_a_folder()
+        {
+            await window.ListAsync();
+
+            Assert.Null(window.Folder);
+            Assert.Contains("Choose the folder", window.Message);
+            Assert.Empty(reported);
+        }
+
+        [Fact]
+        public async Task Chosen_folder_is_listed_again_after_a_restart()
+        {
+            source.Answer = () => Task.FromResult(List(new BrokenBlueprint("/packs/blueprints/a", "Bad.")));
+            await window.ChooseAsync("/packs");
+
+            settings.Dispose();
+            (settings, window) = Start();
+            await window.ListAsync();
+
+            Assert.Equal("/packs", window.Folder);
+            Assert.Equal("a", Assert.Single(window.Blueprints).Id);
+            Assert.Null(window.Message);
+        }
+
+        [Fact]
+        public async Task Broken_blueprint_is_reported()
+        {
+            source.Answer = () => Task.FromResult(List(new BrokenBlueprint("/packs/blueprints/a", "Bad.")));
+
+            await window.ChooseAsync("/packs");
+
+            var warning = Assert.Single(reported);
+            Assert.Equal((EventLevel.Warning, "Bad.", "a"), (warning.Level, warning.Message, warning.Pack));
+        }
+
+        [Fact]
+        public async Task Folder_without_blueprints_says_so()
+        {
+            await window.ChooseAsync("/packs");
+
+            Assert.Contains("no blueprints in \"/packs\"", window.Message);
+            Assert.Equal(EventLevel.Warning, Assert.Single(reported).Level);
+        }
+
+        [Fact]
+        public async Task Missing_folder_says_so_until_it_is_back()
+        {
+            source.Answer = () => throw new SourceUnavailableException("Gone.");
+            await window.ChooseAsync("/packs");
+
+            Assert.Equal("Gone.", window.Message);
+            Assert.Equal(EventLevel.Problem, Assert.Single(reported).Level);
+
+            source.Answer = () => Task.FromResult(List(new BrokenBlueprint("/packs/blueprints/a", "Bad.")));
+            await window.LookAgainCommand.ExecuteAsync(null);
+
+            Assert.Null(window.Message);
+            Assert.Single(window.Blueprints);
+        }
+
+        [Fact]
+        public async Task Slow_folder_does_not_replace_the_one_chosen_after_it()
+        {
+            var slow = new TaskCompletionSource<IReadOnlyList<ListedBlueprint>>();
+            var asked = new TaskCompletionSource();
+            source.Answer = () =>
+            {
+                asked.SetResult();
+                return slow.Task;
+            };
+
+            var choosingSlow = window.ChooseAsync("/slow");
+            await asked.Task;
+            Assert.Contains("Looking", window.Message);
+
+            source.Answer = () => Task.FromResult(List(new BrokenBlueprint("/fast/blueprints/fast", "Bad.")));
+            await window.ChooseAsync("/fast");
+            slow.SetResult(List(new BrokenBlueprint("/slow/blueprints/slow", "Bad.")));
+            await choosingSlow;
+
+            Assert.Equal("/fast", window.Folder);
+            Assert.Equal("fast", Assert.Single(window.Blueprints).Id);
+            Assert.Equal("fast", Assert.Single(reported).Pack);
+        }
+
+        [Fact]
+        public async Task Installed_pack_is_shown_after_a_restart_even_if_the_source_is_gone()
+        {
+            source.Answer = () => Task.FromResult(List(Usable("a"), Usable("b")));
+            await window.ChooseAsync("/packs");
+            Assert.All(window.Blueprints, row => Assert.True(row.CanInstall));
+
+            await window.InstallCommand.ExecuteAsync(window.Blueprints[0]);
+
+            Assert.Equal([true, false], window.Blueprints.Select(row => row.IsInstalled));
+            Assert.Equal([false, true], window.Blueprints.Select(row => row.CanInstall));
+
+            source.Answer = () => throw new SourceUnavailableException("Gone.");
+            settings.Dispose();
+            (settings, window) = Start();
+            await window.ListAsync();
+
+            var row = Assert.Single(window.Blueprints);
+            Assert.Equal(("a", "Pack a", true, false), (row.Id, row.Name, row.IsInstalled, row.CanInstall));
+            Assert.Equal("Gone.", window.Message);
+        }
+
+        [Fact]
+        public async Task Pack_installed_while_the_list_is_read_again_is_shown_as_installed()
+        {
+            source.Answer = () => Task.FromResult(List(Usable("a")));
+            await window.ChooseAsync("/packs");
+            var row = window.Blueprints[0];
+
+            var slow = new TaskCompletionSource<IReadOnlyList<ListedBlueprint>>();
+            var asked = new TaskCompletionSource();
+            source.Answer = () =>
+            {
+                asked.SetResult();
+                return slow.Task;
+            };
+            var listing = window.ListAsync();
+            await asked.Task;
+            await window.InstallCommand.ExecuteAsync(row);
+            slow.SetResult(List(Usable("a")));
+            await listing;
+
+            Assert.True(Assert.Single(window.Blueprints).IsInstalled);
+        }
+
+        [Fact]
+        public async Task Failed_install_can_be_tried_again()
+        {
+            source.Answer = () => Task.FromResult(List(Usable("a")));
+            await window.ChooseAsync("/packs");
+            var inTheWay = Directory.CreateDirectory(Path.Combine(root, "packs", "a"));
+
+            await window.InstallCommand.ExecuteAsync(window.Blueprints[0]);
+
+            Assert.True(window.Blueprints[0].CanInstall);
+            Assert.Equal(EventLevel.Problem, Assert.Single(reported).Level);
+
+            inTheWay.Delete();
+            await window.InstallCommand.ExecuteAsync(window.Blueprints[0]);
+
+            Assert.True(window.Blueprints[0].IsInstalled);
+        }
+
+        [Fact]
+        public async Task Progress_is_shown_until_the_install_is_done()
+        {
+            var usable = Usable("a");
+            var file = new LockedFile("a9993e364706816aba3e25717850c26c9cd0d89d", [FakePlaces.At("slow")]);
+            usable = usable with { Blueprint = usable.Blueprint with { Downloads = [new("mods/a.jar", file)] } };
+            source.Answer = () => Task.FromResult(List(usable));
+            await window.ChooseAsync("/packs");
+            places.Files["slow"] = "abc";
+            var goOn = new TaskCompletionSource();
+            places.Before = () => goOn.Task;
+
+            var installing = window.InstallCommand.ExecuteAsync(window.Blueprints[0]);
+
+            try
+            {
+                for (var i = 0; i < 500 && window.Blueprints[0].Progress is null; i++)
+                    await Task.Delay(10);
+
+                Assert.Equal(new InstallProgress(0, 1), window.Blueprints[0].Progress);
+                Assert.Contains("0 of 1", window.Blueprints[0].InstallingText);
+
+                // Rows that are made again show it too.
+                await window.ListAsync();
+                Assert.Equal(new InstallProgress(0, 1), window.Blueprints[0].Progress);
+            }
+            finally
+            {
+                goOn.SetResult();
+            }
+
+            await installing;
+            Assert.Null(window.Blueprints[0].Progress);
+            Assert.True(window.Blueprints[0].IsInstalled);
+        }
+
+        private UsableBlueprint Usable(string id) => new(
+            Path.Combine(root, "source", id),
+            new Blueprint(
+                id, $"Pack {id}", "", new LockedVersion("1.20.1", new LockedFile("", [])), null, [], null));
+
+        private (Settings, BlueprintListViewModel) Start()
+        {
+            var started = new Settings(Path.Combine(root, "settings.json"), log);
+            var packs = new InstalledPacks(root, log, new Downloads([places], log));
+            return (started, new BlueprintListViewModel(source, packs, started, log));
+        }
+
+        private static IReadOnlyList<ListedBlueprint> List(params ListedBlueprint[] blueprints) => blueprints;
+
+        private sealed class FakeSource : IBlueprintSource
+        {
+            public Func<Task<IReadOnlyList<ListedBlueprint>>> Answer { get; set; } = () => Task.FromResult(List());
+
+            public bool NeedsInternet => false;
+
+            public Task<IReadOnlyList<ListedBlueprint>> ListAsync() => Answer();
+        }
+    }
+}

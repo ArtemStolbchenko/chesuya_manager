@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -21,7 +22,10 @@ namespace lunch.Models.Blueprints
             try
             {
                 var blueprint = Parse(folder.Name, ReadJson(folder));
-                RejectLinks(new DirectoryInfo(Path.Combine(folder.FullName, FilesFolderName)), FilesFolderName);
+                var bundled = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                CheckBundled(
+                    new DirectoryInfo(Path.Combine(folder.FullName, FilesFolderName)), FilesFolderName, bundled);
+                RejectBundledDownloads(blueprint.Downloads, bundled);
                 return blueprint;
             }
             catch (FormatException e)
@@ -53,7 +57,7 @@ namespace lunch.Models.Blueprints
                 // First, because a newer format may change what every other field means.
                 CheckFormat(root.RequiredNumber("formatVersion"));
 
-                root.RejectUnknown("formatVersion", "name", "description", "minecraft", "loader", "memoryMb");
+                root.RejectUnknown("formatVersion", "name", "description", "minecraft", "loader", "downloads", "memoryMb");
 
                 return new Blueprint(
                     id,
@@ -61,6 +65,7 @@ namespace lunch.Models.Blueprints
                     root.OptionalText("description") ?? string.Empty,
                     ReadMinecraft(root.RequiredObject("minecraft")),
                     root.OptionalObject("loader") is { } loader ? ReadLoader(loader) : null,
+                    ReadDownloads(root.OptionalList("downloads") ?? []),
                     ReadMemory(root));
             }
             catch (JsonException e)
@@ -89,17 +94,70 @@ namespace lunch.Models.Blueprints
 
         private static LockedVersion ReadMinecraft(JsonFields fields)
         {
-            fields.RejectUnknown("version", "url", "sha1");
+            fields.RejectUnknown("version", "sha1", "from");
 
-            return new LockedVersion(ReadVersion(fields), ReadUrl(fields), ReadSha1(fields));
+            return new LockedVersion(ReadVersion(fields), ReadFile(fields));
         }
 
         private static LoaderVersion ReadLoader(JsonFields fields)
         {
-            fields.RejectUnknown("type", "version", "url", "sha1");
+            fields.RejectUnknown("type", "version", "sha1", "from");
 
-            return new LoaderVersion(
-                ReadFolderName(fields, "type"), ReadVersion(fields), ReadUrl(fields), ReadSha1(fields));
+            return new LoaderVersion(ReadFolderName(fields, "type"), ReadVersion(fields), ReadFile(fields));
+        }
+
+        private static List<Download> ReadDownloads(IReadOnlyList<JsonFields> items)
+        {
+            var downloads = new List<Download>();
+            var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var fields in items)
+            {
+                fields.RejectUnknown("path", "sha1", "from");
+
+                var path = ReadPath(fields);
+
+                if (!paths.Add(path))
+                {
+                    throw fields.Invalid("path", $"is \"{path}\", which another download already uses");
+                }
+
+                downloads.Add(new Download(path, ReadFile(fields)));
+            }
+
+            return downloads;
+        }
+
+        private static string ReadPath(JsonFields fields)
+        {
+            var path = fields.RequiredText("path");
+
+            return path.Split('/').All(name => name.Length > 0 && IsSafeOnWindows(name))
+                ? path
+                : throw fields.Invalid("path", "must be a place inside the pack, such as \"mods/my-mod.jar\"");
+        }
+
+        private static LockedFile ReadFile(JsonFields fields)
+        {
+            var sha1 = ReadSha1(fields);
+            var places = fields.RequiredList("from");
+
+            return places.Count > 0
+                ? new LockedFile(sha1, places.Select(ReadPlace).ToList())
+                : throw fields.Invalid("from", "must list at least one place");
+        }
+
+        private static Place ReadPlace(JsonFields fields)
+        {
+            if (fields.OptionalText("type") is not null)
+            {
+                // Its other fields can't be checked, because only a newer lunch knows them.
+                return new UnknownPlace(fields.RequiredText("type"));
+            }
+
+            fields.RejectUnknown("type", "url");
+
+            return new WebPlace(ReadUrl(fields));
         }
 
         private static string ReadVersion(JsonFields fields)
@@ -168,9 +226,10 @@ namespace lunch.Models.Blueprints
 
         /// <summary>
         /// A link could make lunch copy from, or later write to, a place outside the
-        /// blueprint and the pack.
+        /// blueprint and the pack. Everything else is added to <paramref name="bundled"/>,
+        /// by its path inside the pack.
         /// </summary>
-        private static void RejectLinks(FileSystemInfo item, string path)
+        private static void CheckBundled(FileSystemInfo item, string path, HashSet<string> bundled)
         {
             if (item.LinkTarget is not null)
             {
@@ -181,7 +240,21 @@ namespace lunch.Models.Blueprints
             {
                 foreach (var child in folder.EnumerateFileSystemInfos())
                 {
-                    RejectLinks(child, $"{path}/{child.Name}");
+                    var childPath = $"{path}/{child.Name}";
+                    CheckBundled(child, childPath, bundled);
+                    bundled.Add(childPath[(FilesFolderName.Length + 1)..]);
+                }
+            }
+        }
+
+        private static void RejectBundledDownloads(IReadOnlyList<Download> downloads, HashSet<string> bundled)
+        {
+            for (var i = 0; i < downloads.Count; i++)
+            {
+                if (bundled.Contains(downloads[i].Path))
+                {
+                    throw new FormatException(
+                        $"\"downloads[{i}].path\" is \"{downloads[i].Path}\", which is also in \"{FilesFolderName}\".");
                 }
             }
         }

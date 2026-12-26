@@ -1,9 +1,15 @@
-﻿using lunch.Models.Modpacks;
-using lunch.Persistence.Files;
+﻿using Avalonia.Threading;
+using lunch.Models.Downloading;
+using lunch.Models.Events;
+using lunch.Models.Internet;
+using lunch.Models.Packs;
+using lunch.Models.Sources;
+using lunch.Persistence;
 using lunch.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -12,31 +18,31 @@ namespace lunch
 {
     internal static class ServiceCollectionExtensions
     {
+        private static string LunchFolder => Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "lunch");
+
         public static IServiceCollection AddServices(this IServiceCollection services)
         {
 
             return services
-                //.AddFileServiceImplementations()
-                .AddTransient<MainWindowViewModel>()
-                .AddSingleton<IFileUpdateQueue, TickingFileUpdateQueue>()
-                .AddTransient<IModpackService, ModpackService>()
-                .AddTransient<IModpackSourceService, ModpackSourceService>();
-        }
-
-        public static IServiceCollection AddFileServiceImplementations(this IServiceCollection services)
-        {
-            System.Reflection.Assembly.GetExecutingAssembly()
-            .GetTypes()
-            .Where(item => item.GetInterfaces()
-            .Where(i => i.IsGenericType).Any(i => i.GetGenericTypeDefinition() == typeof(IFileBackedItemDictionary<>)) && !item.IsAbstract && !item.IsInterface)
-            .ToList()
-            .ForEach(assignedTypes =>
-            {
-                var serviceType = assignedTypes.GetInterfaces().First(i => i.GetGenericTypeDefinition() == typeof(IFileBackedItemDictionary<>));
-                services.AddSingleton(serviceType, assignedTypes);
-            });
-
-            return services;
+                .AddSingleton(_ => new EventLog(Path.Combine(LunchFolder, "events.jsonl")))
+                .AddSingleton(provider => new Settings(
+                    Path.Combine(LunchFolder, "settings.json"),
+                    provider.GetRequiredService<EventLog>()))
+                .AddSingleton<RunOnUiThread>(action => Dispatcher.UIThread.Post(action))
+                .AddSingleton<EventLogViewModel>()
+                .AddSingleton<IBlueprintSource, FolderSource>()
+                .AddSingleton(_ => new Network())
+                .AddSingleton<IPlaceHandler, WebHandler>()
+                .AddSingleton(provider => new Downloads(
+                    provider.GetServices<IPlaceHandler>(),
+                    provider.GetRequiredService<EventLog>()))
+                .AddSingleton(provider => new InstalledPacks(
+                    LunchFolder,
+                    provider.GetRequiredService<EventLog>(),
+                    provider.GetRequiredService<Downloads>()))
+                .AddSingleton<BlueprintListViewModel>()
+                .AddTransient<MainWindowViewModel>();
         }
 
     }

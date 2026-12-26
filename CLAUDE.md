@@ -25,22 +25,26 @@ without having seen it pass.
 ## Layout
 
 - `lunch/Domain/Blueprints`: reads and checks a blueprint folder
-- `lunch/Domain/Sources`: where a modpack comes from (`Github`, `Folder`, ...)
-- `lunch/Domain/Data`: the input each source needs (`*Prerequisites`)
-- `lunch/Domain/Modpacks`: services that pick a source and load a modpack
-- `lunch/Persistence`: saves state to `.glek` files through a timed queue
+- `lunch/Domain/Events`: the event log. Report what lunch does and what goes wrong
+  through `EventLog`, not the console
+- `lunch/Domain/Sources`: where blueprints come from. Each kind implements
+  `IBlueprintSource`, like `FolderSource`
+- `lunch/Domain/Packs`: the installed packs, and installing one from a blueprint
+- `lunch/Domain/Downloading`: `Downloads` gets a file by its hash from a list of
+  places. Each kind of place has an `IPlaceHandler`, like `WebHandler`
+- `lunch/Domain/Internet`: `Network`, the only code that may open a connection. A
+  test fails if other code uses `System.Net` or `LibGit2Sharp`
+- `lunch/Domain/Players`: what counts as a valid username
+- `lunch/Persistence`: `Settings`, what lunch remembers between starts. To remember
+  something new, add a property to `SettingsValues`
 - `lunch/ViewModels`, `lunch/Views`: UI
 - `lunch/ServiceCollectionExtensions.cs`: dependency injection registrations
-- `lunch.Tests`: tests, in folders that mirror `lunch/Domain`
+- `lunch.Tests`: tests, in folders that mirror `lunch/Domain` and the
+  rest of `lunch`
 
 ## Conventions
 
 - Files under `Domain/` use the namespace `lunch.Models.*`, not `lunch.Domain.*`.
-  `ModpackSourceService` finds sources by the string `lunch.Models.Sources`, so
-  renaming that namespace breaks lookup at runtime, not at compile time.
-- Sources are matched by name: `Foo` in `Domain/Sources` implements
-  `IInstanceSource<FooPrerequisites>`, and `FooPrerequisites` in `Domain/Data`
-  implements `IInstanceLoadPrerequisites`.
 - Register new services in `ServiceCollectionExtensions` and inject them through
   the constructor. Don't `new` them up inside other services.
 - Views use compiled bindings, so set `x:DataType`.
@@ -51,7 +55,9 @@ without having seen it pass.
 
 - Every change, however small, starts on a new branch from the latest `main` and
   goes through a pull request. Never push to `main`.
-- One change per pull request, small enough to review on a phone.
+- One pull request per batch of tickets, with separate commits for each ticket.
+  Batches are listed in the tickets' `README.md`. Work outside a batch gets its own
+  pull request.
 - When CI is green, stop and hand over. Artem reviews and merges. Never merge or
   turn on auto-merge yourself.
 - A bug fix comes with a test that fails without it.

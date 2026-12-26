@@ -4,12 +4,12 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Tested at:** the event log, and what the window shows after an event
 
-- [ ] Every event has a time, a level (info, warning or problem) and a message, and can name a pack and a file.
-- [ ] A warning or problem is visible in the window without opening the log, and leads to its details.
-- [ ] Events are still there after a restart, and can be copied as text.
-- [ ] lunch keeps working if the log can't be written, and says so once.
-- [ ] Events can be reported from any thread.
+- [x] Every event has a time, a level (info, warning or problem) and a message, and can name a pack and a file.
+- [x] A warning or problem is visible in the window without opening the log, and leads to its details.
+- [x] Events are still there after a restart, and can be copied as text.
+- [x] lunch keeps working if the log can't be written, and says so once.
+- [x] Events can be reported from any thread.

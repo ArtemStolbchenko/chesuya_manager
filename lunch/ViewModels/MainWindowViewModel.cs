@@ -1,34 +1,52 @@
-﻿using CommunityToolkit.Mvvm.Input;
-using lunch.Models;
-using lunch.Models.Data;
-using System;
-using System.Collections.ObjectModel;
-using System.Windows.Input;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
+using lunch.Models.Players;
+using lunch.Persistence;
+using System.Threading.Tasks;
 
 namespace lunch.ViewModels
 {
     internal partial class MainWindowViewModel : ViewModelBase
     {
+        private readonly Settings settings;
+
+        /// <summary>What is in the username field. It is saved as soon as it is valid.</summary>
+        [ObservableProperty]
+        private string username = "";
+
+        /// <summary>Why the username in the field can't be used, or null if there is nothing to say.</summary>
+        [ObservableProperty]
+        private string? usernameProblem;
+
         public string StatusMessage { get; set; } = "Ready";
-        public ICommand PlayCommand { get; }
-        
-        public MainWindowViewModel()
+        public EventLogViewModel EventLog { get; }
+        public BlueprintListViewModel Blueprints { get; }
+
+        public MainWindowViewModel(EventLogViewModel eventLog, BlueprintListViewModel blueprints, Settings settings)
         {
-            PlayCommand = new RelayCommand(Play);
+            EventLog = eventLog;
+            Blueprints = blueprints;
+            this.settings = settings;
         }
 
-        private void Play()
+        /// <summary>Fills in what lunch remembers from last time.</summary>
+        public async Task LoadAsync()
         {
-            System.Diagnostics.Debug.WriteLine("HAHAHA PLAUUUUU");
-            //var service = new ModpackService();
+            var saved = await settings.ReadAsync();
 
-            var prerequisites = new GithubPrerequisites()
-            {
-                LocalTargetPath = "E:\\Micrufts\\chesuya2",
-                RepoUrl = "https://github.com/ArtemStolbchenko/chesuya.git"
-            };
+            // The player may already have started typing.
+            if (Username.Length == 0)
+                Username = saved.Username ?? "";
 
-            //service.Find(prerequisites);
+            await Blueprints.ListAsync();
+        }
+
+        partial void OnUsernameChanged(string value)
+        {
+            UsernameProblem = UsernameRules.WhyRefused(value);
+
+            // Saves in the background, and reports to the event log if that fails.
+            if (UsernameProblem is null)
+                _ = settings.ChangeAsync(s => s with { Username = value });
         }
     }
 }

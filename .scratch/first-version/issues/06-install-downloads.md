@@ -4,14 +4,14 @@
 
 **Blocked by:** 01 (Read where files come from), 05 (Install a pack from its bundled files)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Tested at:** asking `Downloads` for a file, using fake handlers, and installing a pack
 
-- [ ] Places are tried in the order they are written, until one gives a file with the right hash.
-- [ ] A wrong file counts as a failed place, and never reaches the pack.
-- [ ] If a place fails or has an unknown `type` and another one works, the pack is installed with a warning that names the file, the place and the reason.
-- [ ] If no place works, nothing is installed, and the problem lists every place with its exact reason.
-- [ ] Handlers only fetch. The hash check and the order can't be influenced by a handler.
-- [ ] All internet access goes through `Network`. A test fails if other code opens a connection.
-- [ ] "No internet" is reported as such, quickly.
+- [x] Places are tried in the order they are written, until one gives a file with the right hash.
+- [x] A wrong file counts as a failed place, and never reaches the pack.
+- [x] If a place fails or has an unknown `type` and another one works, the pack is installed with a warning that names the file, the place and the reason.
+- [x] If no place works, nothing is installed, and the problem lists every place with its exact reason.
+- [x] Handlers only fetch. The hash check and the order can't be influenced by a handler.
+- [x] All internet access goes through `Network`. A test fails if other code opens a connection.
+- [x] "No internet" is reported as such, quickly.

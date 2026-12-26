@@ -1,0 +1,416 @@
+using lunch.Models.Blueprints;
+using lunch.Models.Downloading;
+using lunch.Models.Events;
+using lunch.Models.Packs;
+using lunch.Models.Sources;
+using lunch.Tests.Downloading;
+using System;
+using System.Collections.Concurrent;
+using System.IO;
+using System.Linq;
+using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
+using Xunit;
+
+namespace lunch.Tests.Packs
+{
+    public sealed class InstalledPacksTests : IDisposable
+    {
+        private const string Abc = "a9993e364706816aba3e25717850c26c9cd0d89d";
+        private const string Empty = "da39a3ee5e6b4b0d3255bfef95601890afd80709";
+
+        private readonly string root = Directory.CreateTempSubdirectory("lunch-tests-").FullName;
+        private readonly string lunchFolder;
+        private readonly string blueprintFolder;
+        private readonly EventLog log;
+        private readonly ConcurrentQueue<LogEvent> reported = [];
+        private readonly FakePlaces places = new();
+        private readonly Downloads downloads;
+
+        public InstalledPacksTests()
+        {
+            lunchFolder = Path.Combine(root, "lunch");
+            blueprintFolder = Path.Combine(root, "source", "chesuya");
+            log = new EventLog(Path.Combine(root, "events.jsonl"));
+            log.Reported += reported.Enqueue;
+            downloads = new Downloads([places], log);
+
+            Bundle("mods/a.jar", "abc");
+            Bundle("config/deep/b.toml", "");
+            Bundle("options.txt", "fov:90");
+        }
+
+        public void Dispose()
+        {
+            log.Dispose();
+            Directory.Delete(root, recursive: true);
+        }
+
+        [Fact]
+        public async Task Pack_has_the_bundled_files_and_a_record_of_them()
+        {
+            Directory.CreateDirectory(Path.Combine(blueprintFolder, "files", "resourcepacks"));
+
+            var pack = await new InstalledPacks(lunchFolder, log, downloads).InstallAsync(Blueprint());
+
+            Assert.Equal(Path.Combine(lunchFolder, "packs", "chesuya"), pack!.Folder);
+            Assert.Equal(
+                ["game/config/deep/b.toml", "game/mods/a.jar", "game/options.txt", "pack.json"],
+                FilesIn(pack.Folder));
+            Assert.Equal("abc", File.ReadAllText(Path.Combine(pack.GameFolder, "mods", "a.jar")));
+            Assert.True(Directory.Exists(Path.Combine(pack.GameFolder, "resourcepacks")));
+
+            var record = JsonNode.Parse(File.ReadAllText(Path.Combine(pack.Folder, "pack.json")))!;
+            Assert.Equal(
+                [
+                    ("config/deep/b.toml", "da39a3ee5e6b4b0d3255bfef95601890afd80709"),
+                    ("mods/a.jar", "a9993e364706816aba3e25717850c26c9cd0d89d"),
+                ],
+                record["files"]!.AsArray()
+                    .Select(f => ((string)f!["path"]!, (string)f["sha1"]!))
+                    .Where(f => f.Item1 != "options.txt")
+                    .Order());
+            Assert.Equal("1.20.1", (string)record["minecraft"]!["version"]!);
+            Assert.Equal("minecraft-hash", (string)record["minecraft"]!["sha1"]!);
+            Assert.Equal("neoforge", (string)record["loader"]!["type"]!);
+
+            Assert.Equal(EventLevel.Info, Assert.Single(reported).Level);
+            AssertNothingUnfinished();
+        }
+
+        [Fact]
+        public async Task Blueprint_without_bundled_files_can_be_installed()
+        {
+            Directory.Delete(Path.Combine(blueprintFolder, "files"), recursive: true);
+
+            var pack = await new InstalledPacks(lunchFolder, log, downloads).InstallAsync(Blueprint());
+
+            Assert.Empty(pack!.Record.Files);
+            Assert.True(Directory.Exists(pack.GameFolder));
+        }
+
+        [Fact]
+        public async Task Installed_pack_is_recognised_after_a_restart_without_its_source()
+        {
+            var installed = await new InstalledPacks(lunchFolder, log, downloads).InstallAsync(Blueprint());
+            Directory.Delete(Path.Combine(root, "source"), recursive: true);
+
+            var found = Assert.Single(await new InstalledPacks(lunchFolder, log, downloads).ListAsync());
+
+            Assert.Equal(("chesuya", installed!.Folder), (found.Id, found.Folder));
+            Assert.Equal("Chesuya", found.Record.Name);
+            Assert.Equal(installed.Record.Loader, found.Record.Loader);
+            Assert.Equal(6144, found.Record.MemoryMb);
+            Assert.Equal(installed.Record.Files, found.Record.Files);
+        }
+
+        [Fact]
+        public async Task First_start_has_no_packs_and_nothing_to_report()
+        {
+            var packs = new InstalledPacks(lunchFolder, log, downloads);
+            await packs.CleanUpAsync();
+
+            Assert.Empty(await packs.ListAsync());
+            Assert.Empty(reported);
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("")]
+        [InlineData("null")]
+        [InlineData("{ \"name\": \"Chesuya\" }")]
+        public async Task Damaged_pack_is_reported_and_does_not_hide_the_others(string? record)
+        {
+            var packs = new InstalledPacks(lunchFolder, log, downloads);
+            await packs.InstallAsync(Blueprint());
+            var damaged = Directory.CreateDirectory(Path.Combine(lunchFolder, "packs", "broken")).FullName;
+            if (record is not null)
+                File.WriteAllText(Path.Combine(damaged, "pack.json"), record);
+
+            Assert.Equal("chesuya", Assert.Single(await packs.ListAsync()).Id);
+
+            var warning = Assert.Single(reported, e => e.Level == EventLevel.Warning);
+            Assert.Equal("broken", warning.Pack);
+            Assert.True(Directory.Exists(damaged));
+        }
+
+        [Fact]
+        public async Task Downloads_are_part_of_the_pack_and_its_record()
+        {
+            places.Files["c"] = "abc";
+            places.Files["d"] = "";
+            var progress = new Reports();
+
+            var pack = await new InstalledPacks(lunchFolder, log, downloads).InstallAsync(
+                WithDownloads(new("mods/c.jar", From("c", Abc)), new("shaderpacks/deep/d.zip", From("d", Empty))),
+                progress);
+
+            Assert.Equal("abc", File.ReadAllText(Path.Combine(pack!.GameFolder, "mods", "c.jar")));
+            Assert.Equal(
+                [new("mods/c.jar", Abc), new("shaderpacks/deep/d.zip", Empty)],
+                pack.Record.Files.TakeLast(2));
+            Assert.Equal((new(0, 2), new(2, 2)), (progress.All.First(), progress.All.Last()));
+            Assert.Equal(EventLevel.Info, Assert.Single(reported).Level);
+            AssertNothingUnfinished();
+        }
+
+        [Fact]
+        public async Task Pack_is_installed_with_a_warning_if_a_place_was_skipped()
+        {
+            places.Files["c"] = "abc";
+            var file = new LockedFile(Abc, [new UnknownPlace("google-drive"), FakePlaces.At("c")]);
+
+            Assert.NotNull(await new InstalledPacks(lunchFolder, log, downloads).InstallAsync(
+                WithDownloads(new Download("mods/c.jar", file))));
+
+            Assert.Equal([EventLevel.Warning, EventLevel.Info], reported.Select(e => e.Level));
+            var warning = reported.First();
+            Assert.Equal(("chesuya", "mods/c.jar"), (warning.Pack, warning.File));
+            Assert.Contains("google-drive", warning.Message);
+        }
+
+        [Fact]
+        public async Task One_download_that_fails_stops_the_whole_install()
+        {
+            places.Files["c"] = "abc";
+            places.Files["d"] = "wrong";
+
+            await AssertFailsAsync(
+                new InstalledPacks(lunchFolder, log, downloads),
+                WithDownloads(new("mods/c.jar", From("c", Abc)), new("mods/d.jar", From("d", Empty))),
+                "https://test/d: It gave a different file",
+                "mods/d.jar");
+        }
+
+        [Fact]
+        public async Task Full_disk_while_downloading_stops_the_install()
+        {
+            places.Files["c"] = "abc";
+            var full = new Downloads([places], log, path => new FullDisk(path));
+
+            await AssertFailsAsync(
+                new InstalledPacks(lunchFolder, log, full),
+                WithDownloads(new Download("mods/c.jar", From("c", Abc))),
+                "disk isn't full",
+                "mods/c.jar");
+        }
+
+        [Theory]
+        [InlineData("saves", "saves/c.jar", "saves")]
+        [InlineData("Saves/deep/c.jar", "saves", "Saves")]
+        [InlineData("mods/a.jar/c.jar", "d.jar", "mods/a.jar")]
+        [InlineData("config", "d.jar", "config")]
+        public async Task File_that_is_also_needed_as_a_folder_stops_the_install(
+            string first, string second, string file)
+        {
+            await AssertFailsAsync(
+                new InstalledPacks(lunchFolder, log, downloads),
+                WithDownloads(new(first, From("c", Abc)), new(second, From("d", Abc))),
+                "also needs a folder",
+                file);
+            Assert.Empty(places.Asked);
+        }
+
+        [Fact]
+        public async Task Installing_twice_leaves_the_first_pack_alone()
+        {
+            var packs = new InstalledPacks(lunchFolder, log, downloads);
+            var pack = await packs.InstallAsync(Blueprint());
+            var options = Path.Combine(pack!.GameFolder, "options.txt");
+            File.WriteAllText(options, "changed");
+
+            Assert.Null(await packs.InstallAsync(Blueprint()));
+
+            Assert.Contains("already installed", reported.Last().Message);
+            Assert.Equal("changed", File.ReadAllText(options));
+            AssertNothingUnfinished();
+        }
+
+        [Fact]
+        public async Task File_that_cannot_be_read_stops_the_install()
+        {
+            var file = Path.Combine(blueprintFolder, "files", "mods", "a.jar");
+            using var openElsewhere = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+
+            await AssertFailsAsync(new InstalledPacks(lunchFolder, log, downloads), Blueprint(), "can't be read", "files/mods/a.jar");
+        }
+
+        [Theory]
+        [InlineData("a.jar", "mods/a.jar")]
+        [InlineData("pack.json", null)]
+        public async Task Full_disk_stops_the_install(string fullAt, string? file)
+        {
+            var packs = new InstalledPacks(lunchFolder, log, downloads, path => Path.GetFileName(path) == fullAt
+                ? new FullDisk(path)
+                : File.Create(path));
+
+            await AssertFailsAsync(packs, Blueprint(), "disk isn't full", file);
+            Assert.NotNull(await new InstalledPacks(lunchFolder, log, downloads).InstallAsync(Blueprint()));
+        }
+
+        [Theory]
+        [InlineData("files")]
+        [InlineData("files/linked")]
+        [InlineData("files/mods/linked.jar")]
+        public async Task Link_that_appears_after_reading_is_refused(string link)
+        {
+            var blueprint = Blueprint();
+            var outside = Directory.CreateDirectory(Path.Combine(root, "outside")).FullName;
+            File.WriteAllText(Path.Combine(outside, "secret.txt"), "secret");
+            var path = Path.Combine(blueprintFolder, link);
+            if (Directory.Exists(path))
+                Directory.Delete(path, recursive: true);
+
+            try
+            {
+                if (link.EndsWith(".jar"))
+                    File.CreateSymbolicLink(path, Path.Combine(outside, "secret.txt"));
+                else
+                    Directory.CreateSymbolicLink(path, outside);
+            }
+            catch (Exception e) when (OperatingSystem.IsWindows() && e is (IOException or UnauthorizedAccessException))
+            {
+                // Windows only allows this with extra rights. CI runs on Linux.
+                return;
+            }
+
+            await AssertFailsAsync(new InstalledPacks(lunchFolder, log, downloads), blueprint, "is a link");
+            Assert.True(File.Exists(Path.Combine(outside, "secret.txt")));
+        }
+
+        [Theory]
+        [InlineData("a.jar")]
+        [InlineData("pack.json")]
+        public async Task Closing_halfway_leaves_no_pack_and_is_cleaned_up_at_the_next_start(string closedAt)
+        {
+            using var reached = new SemaphoreSlim(0);
+            using var goOn = new ManualResetEventSlim();
+            var packs = new InstalledPacks(lunchFolder, log, downloads, path =>
+            {
+                var file = File.Create(path);
+                if (Path.GetFileName(path) == closedAt)
+                {
+                    file.WriteByte(1);
+                    file.Flush();
+                    reached.Release();
+                    goOn.Wait();
+                    file.Position = 0;
+                }
+
+                return file;
+            });
+
+            var installing = packs.InstallAsync(Blueprint());
+            var afterClosing = Path.Combine(root, "after-closing");
+
+            try
+            {
+                Assert.True(await reached.WaitAsync(TimeSpan.FromSeconds(10)));
+
+                // What is on the disk now is what a crash would leave behind.
+                CopyFolder(lunchFolder, afterClosing);
+
+                // A second lunch window doesn't touch an install that is still running.
+                await new InstalledPacks(lunchFolder, log, downloads).CleanUpAsync();
+                Assert.Empty(reported);
+            }
+            finally
+            {
+                goOn.Set();
+            }
+
+            Assert.NotNull(await installing);
+            reported.Clear();
+
+            var restarted = new InstalledPacks(afterClosing, log, downloads);
+            Assert.NotEmpty(FilesIn(afterClosing));
+            Assert.Empty(await restarted.ListAsync());
+            await restarted.CleanUpAsync();
+
+            Assert.Empty(FilesIn(afterClosing));
+            Assert.Empty(Directory.GetFileSystemEntries(Path.Combine(afterClosing, "unfinished")));
+            Assert.Equal(EventLevel.Info, Assert.Single(reported).Level);
+            Assert.NotNull(await restarted.InstallAsync(Blueprint()));
+        }
+
+        private async Task AssertFailsAsync(
+            InstalledPacks packs, UsableBlueprint blueprint, string reason, string? file = null)
+        {
+            Assert.Null(await packs.InstallAsync(blueprint));
+
+            var problem = Assert.Single(reported);
+            Assert.Equal((EventLevel.Problem, "chesuya"), (problem.Level, problem.Pack));
+            Assert.Contains(reason, problem.Message);
+            if (file is not null)
+                Assert.Equal(file, problem.File);
+
+            Assert.Empty(await packs.ListAsync());
+            Assert.Empty(FilesIn(lunchFolder));
+            AssertNothingUnfinished();
+        }
+
+        private void AssertNothingUnfinished()
+        {
+            var unfinished = Path.Combine(lunchFolder, "unfinished");
+            Assert.True(!Directory.Exists(unfinished) || Directory.GetFileSystemEntries(unfinished).Length == 0);
+        }
+
+        private UsableBlueprint Blueprint() => new(
+            blueprintFolder,
+            new Blueprint(
+                "chesuya",
+                "Chesuya",
+                "Main pack",
+                new LockedVersion("1.20.1", new LockedFile("minecraft-hash", [])),
+                new LoaderVersion("neoforge", "1.2.3", new LockedFile("loader-hash", [])),
+                [],
+                6144));
+
+        private UsableBlueprint WithDownloads(params Download[] wanted)
+        {
+            var blueprint = Blueprint();
+            return blueprint with { Blueprint = blueprint.Blueprint with { Downloads = wanted } };
+        }
+
+        private static LockedFile From(string name, string sha1) => new(sha1, [FakePlaces.At(name)]);
+
+        private void Bundle(string path, string text)
+        {
+            var file = Path.Combine(blueprintFolder, "files", path);
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, text);
+        }
+
+        private static string[] FilesIn(string folder) => Directory.Exists(folder)
+            ? Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
+                .Select(f => Path.GetRelativePath(folder, f).Replace('\\', '/'))
+                .Order(StringComparer.Ordinal)
+                .ToArray()
+            : [];
+
+        private static void CopyFolder(string from, string to)
+        {
+            foreach (var folder in Directory.EnumerateDirectories(from, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(to, Path.GetRelativePath(from, folder)));
+
+            // The files that are open now can't be read, and what is in them doesn't matter here.
+            foreach (var file in FilesIn(from))
+                File.WriteAllText(Path.Combine(to, file), "");
+        }
+
+        private sealed class Reports : IProgress<InstallProgress>
+        {
+            public ConcurrentQueue<InstallProgress> All { get; } = [];
+
+            public void Report(InstallProgress value) => All.Enqueue(value);
+        }
+
+        private sealed class FullDisk(string path) : FileStream(path, FileMode.CreateNew)
+        {
+            public override void Write(byte[] buffer, int offset, int count) => throw new IOException("Disk full.");
+
+            public override void Write(ReadOnlySpan<byte> buffer) => throw new IOException("Disk full.");
+        }
+    }
+}

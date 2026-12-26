@@ -20,9 +20,6 @@ Not planned: Microsoft login, other operating systems, public distribution.
 - **Source**: where blueprints come from, such as a GitHub repo or a folder.
 - **Destination**: where an export goes, such as a folder or a GitHub repo.
 
-In the code today, `Modpack` is closest to a blueprint and `Installation` to a
-pack.
-
 ## Blueprint format
 
 A source holds one folder per blueprint:
@@ -258,8 +255,11 @@ importing, exporting to a folder, and installing from a full copy.
 
 ```
 %LOCALAPPDATA%\lunch\
+  events.jsonl        the event log, one event per line
+  settings.json       the username and other choices
   sources\            local copies of blueprint repos
   shared\             libraries, assets, Java
+  unfinished\         installs in progress, cleaned up at the next start
   packs\<id>\
     pack.json         versions, hashes, and which files came from the blueprint
     versions\         this pack's Minecraft jar and loader
@@ -286,11 +286,10 @@ Copies an existing setup into a new pack and leaves the original alone. If the
 jar is already on the PC and its hash is right, it is copied, not downloaded. An
 imported pack is local and gets no updates.
 
-- **XMCL** (`MinecraftX` in the code): `%APPDATA%\xmcl\root` holds the location
-  of XMCL's data folder. Each `instances\<name>\instance.json` there gives the
-  Minecraft and loader versions. `%APPDATA%\xmcl\instances.json` lists instances
+- **XMCL**: `%APPDATA%\xmcl\root` holds the location of XMCL's data folder. Each
+  `instances\<name>\instance.json` there gives the Minecraft and loader versions. `%APPDATA%\xmcl\instances.json` lists instances
   kept elsewhere. Some folders may be links, so copy what they point to.
-- **`.minecraft`** (`MinecraftRoot`): one folder can't show which version its
+- **`.minecraft`**: one folder can't show which version its
   mods are for, so read the launcher's profiles and let the player confirm.
 
 Worlds are copied by default, with an option to skip them.
@@ -360,6 +359,10 @@ Undecided:
 
 Steps 1 to 11 make the first usable version. They are split into tickets in
 `.scratch/first-version/`, which also decide the order.
+
+The first version also takes a small part of steps 12 and 13 forward: turning an
+existing game folder into a blueprint, looking files up on Modrinth by their hash.
+Otherwise Chesuya's blueprint would have to be written by hand.
 
 1. Test project, plus reading and checking `blueprint.json`
 2. Read `from` and `downloads` in `blueprint.json`

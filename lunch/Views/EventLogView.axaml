@@ -1,0 +1,81 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:lunch.ViewModels"
+             xmlns:events="using:lunch.Models.Events"
+             x:Class="lunch.Views.EventLogView"
+             x:DataType="vm:EventLogViewModel">
+
+    <Grid RowDefinitions="*,Auto">
+
+        <!-- The list -->
+        <Border IsVisible="{Binding IsOpen}"
+                Background="{DynamicResource SystemControlBackgroundAltHighBrush}"
+                CornerRadius="8"
+                Padding="16">
+            <DockPanel>
+                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+                        <Button Content="{Binding CopyLabel}" Click="OnCopyClick"/>
+                        <Button Content="Close" Command="{Binding CloseCommand}"/>
+                    </StackPanel>
+                    <TextBlock Text="What lunch did"
+                               FontSize="20"
+                               FontWeight="Bold"
+                               VerticalAlignment="Center"/>
+                </DockPanel>
+
+                <ListBox ItemsSource="{Binding Events}"
+                         SelectedItem="{Binding SelectedEvent}"
+                         AutoScrollToSelectedItem="True">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="events:LogEvent">
+                            <Grid ColumnDefinitions="150,80,*">
+                                <TextBlock Text="{Binding TimeText}" Opacity="0.7"/>
+                                <TextBlock Grid.Column="1" Text="{Binding Level}" FontWeight="Bold"/>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="{Binding Message}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{Binding About}"
+                                               IsVisible="{Binding About, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                               TextWrapping="Wrap"
+                                               Opacity="0.7"/>
+                                </StackPanel>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </DockPanel>
+        </Border>
+
+        <!-- The notice about a warning or problem -->
+        <Border Grid.Row="1"
+                IsVisible="{Binding HasNotice}"
+                Background="{DynamicResource SystemControlBackgroundAltHighBrush}"
+                BorderBrush="Orange"
+                BorderThickness="2"
+                CornerRadius="8"
+                Padding="12"
+                Margin="0,12,0,0">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right"
+                            Orientation="Horizontal"
+                            Spacing="8"
+                            Margin="12,0,0,0">
+                    <TextBlock Text="{Binding MoreNoticesText}" VerticalAlignment="Center" Opacity="0.7"/>
+                    <Button Content="Details" Command="{Binding ShowNoticeCommand}"/>
+                    <Button Content="Dismiss" Command="{Binding DismissNoticeCommand}"/>
+                </StackPanel>
+                <TextBlock DockPanel.Dock="Left"
+                           Text="{Binding Notice.Level, FallbackValue=''}"
+                           FontWeight="Bold"
+                           VerticalAlignment="Center"
+                           Margin="0,0,12,0"/>
+                <TextBlock Text="{Binding Notice.Message, FallbackValue=''}"
+                           TextWrapping="Wrap"
+                           MaxLines="3"
+                           TextTrimming="CharacterEllipsis"
+                           VerticalAlignment="Center"/>
+            </DockPanel>
+        </Border>
+
+    </Grid>
+</UserControl>

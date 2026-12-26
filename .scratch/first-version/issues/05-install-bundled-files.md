@@ -4,12 +4,12 @@
 
 **Blocked by:** 04 (See the blueprints in a folder)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 **Tested at:** installing a pack into a folder
 
-- [ ] The pack's folder matches the layout in `SPEC.md`, and records the path and hash of every file lunch put there.
-- [ ] If anything fails, or lunch is closed halfway, no half-installed pack is left behind. Leftovers are cleaned up at the next start.
-- [ ] Tests cover: a file that can't be read, a full disk, and closing halfway.
-- [ ] Links in the blueprint are refused at the moment of copying too, not only when it is read.
-- [ ] Installed packs are recognised after a restart, even if the source is gone.
+- [x] The pack's folder matches the layout in `SPEC.md`, and records the path and hash of every file lunch put there.
+- [x] If anything fails, or lunch is closed halfway, no half-installed pack is left behind. Leftovers are cleaned up at the next start.
+- [x] Tests cover: a file that can't be read, a full disk, and closing halfway.
+- [x] Links in the blueprint are refused at the moment of copying too, not only when it is read.
+- [x] Installed packs are recognised after a restart, even if the source is gone.

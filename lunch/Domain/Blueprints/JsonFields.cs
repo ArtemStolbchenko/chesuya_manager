@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 
@@ -37,6 +38,8 @@ namespace lunch.Models.Blueprints
 
         public JsonFields RequiredObject(string name) => OptionalObject(name) ?? throw Missing(name);
 
+        public IReadOnlyList<JsonFields> RequiredList(string name) => OptionalList(name) ?? throw Missing(name);
+
         public string? OptionalText(string name)
         {
             if (Find(name) is not { } value)
@@ -64,6 +67,18 @@ namespace lunch.Models.Blueprints
         public JsonFields? OptionalObject(string name)
         {
             return Find(name) is { } value ? new JsonFields(value, FullName(name)) : null;
+        }
+
+        public IReadOnlyList<JsonFields>? OptionalList(string name)
+        {
+            if (Find(name) is not { } value)
+            {
+                return null;
+            }
+
+            return value.ValueKind == JsonValueKind.Array
+                ? value.EnumerateArray().Select((item, i) => new JsonFields(item, $"{FullName(name)}[{i}]")).ToList()
+                : throw Invalid(name, "must be a list");
         }
 
         /// <summary>Without this, a typo such as "loadr" would silently remove the loader.</summary>
