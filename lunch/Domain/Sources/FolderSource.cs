@@ -15,15 +15,20 @@ namespace lunch.Models.Sources
 
         public bool NeedsInternet => false;
 
-        public async Task<IReadOnlyList<ListedBlueprint>> ListAsync()
+        public Task<SourceListing?> ListKnownAsync() => Task.FromResult<SourceListing?>(null);
+
+        public async Task<SourceListing> ListAsync()
         {
             var folder = (await settings.ReadAsync().ConfigureAwait(false)).BlueprintFolder;
 
             // The folder may be on a slow drive or another PC.
-            return folder is null ? [] : await Task.Run(() => List(folder)).ConfigureAwait(false);
+            return new SourceListing(
+                folder is null ? [] : await Task.Run(() => List(folder)).ConfigureAwait(false));
         }
 
-        private static List<ListedBlueprint> List(string folder)
+        /// <summary>Every blueprint in a folder that is laid out like a source.</summary>
+        /// <exception cref="SourceUnavailableException">The folder can't be read.</exception>
+        internal static List<ListedBlueprint> List(string folder)
         {
             if (!Directory.Exists(folder))
             {

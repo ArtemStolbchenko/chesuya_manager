@@ -5,6 +5,7 @@ using System.Net;
 using System.Net.Http;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace lunch.Models.Internet
@@ -16,6 +17,7 @@ namespace lunch.Models.Internet
     internal sealed class Network : IDisposable
     {
         private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(15);
+        private static readonly TimeSpan GitSilenceLimit = TimeSpan.FromSeconds(30);
         private static readonly TimeSpan OnlineCheckTimeout = TimeSpan.FromSeconds(5);
 
         // Two unrelated names, so that one that is blocked or gone doesn't look like no internet.
@@ -23,16 +25,20 @@ namespace lunch.Models.Internet
 
         private readonly HttpClient client;
         private readonly Func<Task<bool>> isOnline;
+        private readonly TimeSpan gitSilenceLimit;
 
         /// <param name="handler">Replaces the real connection in tests.</param>
         /// <param name="isOnline">Replaces the check for internet in tests.</param>
-        public Network(HttpMessageHandler? handler = null, Func<Task<bool>>? isOnline = null)
+        /// <param name="gitSilenceLimit">How long a git server may send nothing, shorter in tests.</param>
+        public Network(
+            HttpMessageHandler? handler = null, Func<Task<bool>>? isOnline = null, TimeSpan? gitSilenceLimit = null)
         {
             client = new HttpClient(handler ?? new SocketsHttpHandler { ConnectTimeout = ConnectTimeout });
 
             // Some servers refuse programs that don't say what they are.
             client.DefaultRequestHeaders.UserAgent.ParseAdd("lunch");
             this.isOnline = isOnline ?? IsOnlineAsync;
+            this.gitSilenceLimit = gitSilenceLimit ?? GitSilenceLimit;
         }
 
         /// <summary>
@@ -68,6 +74,48 @@ namespace lunch.Models.Internet
                     throw new NoInternetException(e);
 
                 throw new NetworkException("The server didn't answer in time.", e);
+            }
+        }
+
+        /// <summary>
+        /// Brings a copy of a git repo up to date, getting only what is new. Never asks for a
+        /// login.
+        /// </summary>
+        /// <exception cref="NoInternetException">This PC has no internet.</exception>
+        /// <exception cref="NetworkException">This repo can't be reached.</exception>
+        /// <exception cref="GitCopyDamagedException">The copy has to be deleted first.</exception>
+        public async Task FetchAsync(GitCopy copy, string address)
+        {
+            var lastSign = Environment.TickCount64;
+            var givenUp = false;
+
+            // Git has no time limits of its own, and a fetch that hangs can't be stopped from
+            // outside. It is left behind, and stops by itself if the server comes back.
+            var fetching = Task.Run(() => copy.Fetch(address, () =>
+            {
+                Volatile.Write(ref lastSign, Environment.TickCount64);
+                return !Volatile.Read(ref givenUp);
+            }));
+
+            try
+            {
+                while (await Task.WhenAny(fetching, Task.Delay(gitSilenceLimit / 10)).ConfigureAwait(false) != fetching)
+                {
+                    if (Environment.TickCount64 - Volatile.Read(ref lastSign) < gitSilenceLimit.TotalMilliseconds)
+                        continue;
+
+                    Volatile.Write(ref givenUp, true);
+                    throw new NetworkException("The server didn't answer in time.");
+                }
+
+                await fetching.ConfigureAwait(false);
+            }
+            catch (NetworkException e) when (e is not NoInternetException)
+            {
+                if (!await isOnline().ConfigureAwait(false))
+                    throw new NoInternetException(e);
+
+                throw;
             }
         }
 
