@@ -1,3 +1,4 @@
+using lunch.Languages;
 using lunch.Models.Blueprints;
 using System;
 
@@ -18,14 +19,14 @@ namespace lunch.Models.Games
             var parts = (at < 0 ? name : name[..at]).Split(':');
 
             if (parts.Length is not (3 or 4))
-                throw new FormatException($"\"{name}\" isn't the name of a library.");
+                throw new FormatException(Texts.Now.NotALibrary(name));
 
             var classifier = parts.Length == 4 ? "-" + parts[3] : "";
             var path = $"{parts[0].Replace('.', '/')}/{parts[1]}/{parts[2]}/{parts[1]}-{parts[2]}{classifier}.{extension}";
 
             return JsonFields.IsSafePath(path)
                 ? path
-                : throw new FormatException($"\"{name}\" can't be used as a file name.");
+                : throw new FormatException(Texts.Now.NotAFileName(name));
         }
 
         /// <summary>The same for all versions of a library, and different for everything else.</summary>

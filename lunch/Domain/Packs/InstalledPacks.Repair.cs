@@ -1,3 +1,4 @@
+using lunch.Languages;
 using lunch.Models.Blueprints;
 using lunch.Models.Games;
 using lunch.Models.Sources;
@@ -31,7 +32,7 @@ namespace lunch.Models.Packs
             Task.Run(async () =>
             {
                 var isWhole = false;
-                var now = await TryChangeAsync(pack.Id, pack.Record.Name, "repaired", async current =>
+                var now = await TryChangeAsync(pack.Id, pack.Record.Name, isRepair: true, async current =>
                 {
                     var repaired = await RepairOrThrowAsync(current, listed?.Blueprint, progress);
                     isWhole = true;
@@ -46,7 +47,7 @@ namespace lunch.Models.Packs
             var record = pack.Record;
 
             if (IsGameRunning(pack))
-                throw new InstallFailedException(StillRunning);
+                throw new InstallFailedException(Texts.Now.StillRunning);
 
             PackDamage? damage;
 
@@ -61,7 +62,7 @@ namespace lunch.Models.Packs
 
             if (damage is null)
             {
-                eventLog.Info($"{record.Name} has nothing to repair. All its files are there.", pack: pack.Id);
+                eventLog.Info(Texts.Now.NothingToRepair(record.Name), pack: pack.Id);
                 return pack;
             }
 
@@ -105,8 +106,7 @@ namespace lunch.Models.Packs
                 swap.Do(unfinished, list);
                 DeleteUpdateFolder(swap);
                 eventLog.Info(
-                    $"{record.Name} was repaired, with the same versions as before. Files that were missing or "
-                        + $"damaged: {damage.Game.Count + damage.Mods.Count}.",
+                    Texts.Now.Repaired(record.Name, damage.Game.Count + damage.Mods.Count),
                     pack: pack.Id);
                 return pack with { Record = record };
             }
@@ -136,7 +136,7 @@ namespace lunch.Models.Packs
 
             // Its worlds were in there, so making a new one would only hide that they are gone.
             if (!Directory.Exists(pack.GameFolder))
-                throw new GameFilesException($"Its game folder is missing: \"{pack.GameFolder}\".");
+                throw new GameFilesException(Texts.Now.GameFolderMissing(pack.GameFolder));
 
             var damage = new PackDamage(
                 await gameFiles.CheckAsync(
@@ -152,14 +152,16 @@ namespace lunch.Models.Packs
         private void ReportDamage(Pack pack, PackDamage damage)
         {
             var paths = damage.Game.Concat(damage.Mods.Select(m => m.Path)).ToList();
-            var more = paths.Count > DamageShown ? $"\n- and {paths.Count - DamageShown} more" : "";
+            var shown = paths.Take(DamageShown).ToList();
+
+            if (paths.Count > DamageShown)
+                shown.Add(Texts.Now.AndMore(paths.Count - DamageShown));
+
+            var files = string.Join('\n', shown.Select(path => $"- {path}"));
             eventLog.Problem(
-                $"{pack.Record.Name} wasn't started, because some of its files are missing or damaged. Press Repair to "
-                    + "bring back exactly the same ones. Your worlds, settings and own mods stay as they are."
-                    + (damage.CanPlayAnyway ? " If you removed them on purpose, press Play anyway." : "")
-                    + " What is missing or damaged:\n"
-                    + string.Join('\n', paths.Take(DamageShown).Select(path => $"- {path}"))
-                    + more,
+                damage.CanPlayAnyway
+                    ? Texts.Now.NotStartedModsDamaged(pack.Record.Name, files)
+                    : Texts.Now.NotStartedGameDamaged(pack.Record.Name, files),
                 pack: pack.Id,
                 file: paths[0]);
         }
@@ -197,12 +199,7 @@ namespace lunch.Models.Packs
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 TryDelete(unfinished);
-                throw new InstallFailedException(
-                    "The update changes the version of Minecraft or its loader, and lunch couldn't make a copy of "
-                        + "the worlds first. Check that the disk isn't full and that no other program is using the "
-                        + $"worlds, and try again. Reason: {e.Message}",
-                    worlds.FullName,
-                    e);
+                throw new InstallFailedException(Texts.Now.WorldsNotCopied(e.Message), worlds.FullName, e);
             }
         }
 

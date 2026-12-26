@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:lunch.ViewModels"
+        xmlns:lang="using:lunch.Languages"
         xmlns:views="using:lunch.Views"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -8,7 +9,7 @@
         x:Class="lunch.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Icon="/Assets/avalonia-logo.ico"
-        Title="lunch"
+        Title="{Binding Texts.AppName, Source={x:Static lang:Language.Current}}"
 
         TransparencyLevelHint="Transparent"
         Background="Transparent"
@@ -64,17 +65,39 @@
               RowDefinitions="Auto,*,Auto"
               Margin="40">
 
-            <TextBlock Text="lunch"
+            <TextBlock Text="{Binding Texts.AppName, Source={x:Static lang:Language.Current}}"
                        FontSize="28"
                        FontWeight="Bold"
                        HorizontalAlignment="Center"
                        Foreground="White"
                        Margin="0,30,0,0"/>
 
+            <!-- At the top, where no notice can cover it, and with a globe, because whoever looks for this may
+                 not be able to read anything else -->
+            <ComboBox ItemsSource="{Binding Languages}"
+                      SelectedItem="{Binding SelectedLanguage}"
+                      AutomationProperties.Name="{Binding Texts.LanguageLabel, Source={x:Static lang:Language.Current}}"
+                      ToolTip.Tip="{Binding Texts.LanguageLabel, Source={x:Static lang:Language.Current}}"
+                      HorizontalAlignment="Right"
+                      VerticalAlignment="Top"
+                      Background="{DynamicResource SystemControlBackgroundAltHighBrush}">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="lang:Texts">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Path Data="M1,8 A7,7 0 1 1 15,8 A7,7 0 1 1 1,8 M1,8 H15 M8,1 V15 M8,1 A9,9 0 0 0 8,15 M8,1 A9,9 0 0 1 8,15"
+                                  Stroke="{DynamicResource SystemControlForegroundBaseHighBrush}"
+                                  StrokeThickness="1"
+                                  VerticalAlignment="Center"/>
+                            <TextBlock Text="{Binding LanguageName}"/>
+                        </StackPanel>
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+
             <Grid Grid.Row="1"
                   RowDefinitions="Auto,*"
                   RowSpacing="12"
-                  Width="420"
+                  Width="540"
                   HorizontalAlignment="Center"
                   Margin="0,12">
 
@@ -82,10 +105,10 @@
                         CornerRadius="8"
                         Padding="12">
                     <StackPanel Spacing="6">
-                        <TextBlock Text="Username"/>
+                        <TextBlock Text="{Binding Texts.Username, Source={x:Static lang:Language.Current}}"/>
                         <TextBox Text="{Binding Username}"
-                                 PlaceholderText="Type a username to play"
-                                 AutomationProperties.Name="Username"/>
+                                 PlaceholderText="{Binding Texts.UsernameHint, Source={x:Static lang:Language.Current}}"
+                                 AutomationProperties.Name="{Binding Texts.Username, Source={x:Static lang:Language.Current}}"/>
                         <TextBlock Text="{Binding UsernameProblem}"
                                    IsVisible="{Binding UsernameProblem, Converter={x:Static ObjectConverters.IsNotNull}}"
                                    Foreground="OrangeRed"
@@ -101,10 +124,10 @@
                         Orientation="Horizontal"
                         Spacing="8"
                         HorizontalAlignment="Center">
-                <Button Content="Make a blueprint"
+                <Button Content="{Binding Texts.MakeABlueprint, Source={x:Static lang:Language.Current}}"
                         Command="{Binding NewBlueprint.OpenCommand}"
                         Background="{DynamicResource SystemControlBackgroundAltHighBrush}"/>
-                <Button Content="What lunch did"
+                <Button Content="{Binding Texts.WhatLunchDid, Source={x:Static lang:Language.Current}}"
                         Command="{Binding EventLog.OpenCommand}"
                         Background="{DynamicResource SystemControlBackgroundAltHighBrush}"/>
             </StackPanel>

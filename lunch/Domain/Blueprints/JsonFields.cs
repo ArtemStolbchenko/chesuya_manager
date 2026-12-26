@@ -1,3 +1,4 @@
+using lunch.Languages;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -19,8 +20,8 @@ namespace lunch.Models.Blueprints
             if (element.ValueKind != JsonValueKind.Object)
             {
                 throw new FormatException(path.Length == 0
-                    ? "the file must contain a JSON object."
-                    : $"\"{path}\" must be a JSON object.");
+                    ? Texts.Now.NotAnObject
+                    : Texts.Now.FieldInvalid(path, Texts.Now.MustBeObject));
             }
 
             this.element = element;
@@ -31,7 +32,7 @@ namespace lunch.Models.Blueprints
         {
             var text = OptionalText(name) ?? throw Missing(name);
 
-            return string.IsNullOrWhiteSpace(text) ? throw Invalid(name, "can't be empty") : text;
+            return string.IsNullOrWhiteSpace(text) ? throw Invalid(name, Texts.Now.CannotBeEmpty) : text;
         }
 
         public int RequiredNumber(string name) => OptionalNumber(name) ?? throw Missing(name);
@@ -47,7 +48,7 @@ namespace lunch.Models.Blueprints
 
             return IsSafePath(path)
                 ? path
-                : throw Invalid(name, "must be a place inside the pack, such as \"mods/my-mod.jar\"");
+                : throw Invalid(name, Texts.Now.MustBeInsidePack);
         }
 
         /// <summary>
@@ -58,7 +59,7 @@ namespace lunch.Models.Blueprints
         {
             var text = RequiredText(name);
 
-            return IsSafeOnWindows(text) ? text : throw Invalid(name, "can't be used as a folder name");
+            return IsSafeOnWindows(text) ? text : throw Invalid(name, Texts.Now.NotAFolderName);
         }
 
         public Uri RequiredUrl(string name)
@@ -66,7 +67,7 @@ namespace lunch.Models.Blueprints
             return Uri.TryCreate(RequiredText(name), UriKind.Absolute, out var url)
                 && url.Scheme == Uri.UriSchemeHttps
                     ? url
-                    : throw Invalid(name, "must be an https address");
+                    : throw Invalid(name, Texts.Now.MustBeHttps);
         }
 
         /// <summary>In lower case.</summary>
@@ -76,7 +77,7 @@ namespace lunch.Models.Blueprints
 
             return sha1.Length == 40 && sha1.All(char.IsAsciiHexDigit)
                 ? sha1.ToLowerInvariant()
-                : throw Invalid(name, "must be 40 characters, using only 0-9 and a-f");
+                : throw Invalid(name, Texts.Now.MustBeSha1);
         }
 
         /// <summary>For objects whose field names are data, such as a list of files by path.</summary>
@@ -99,7 +100,7 @@ namespace lunch.Models.Blueprints
 
             return value.ValueKind == JsonValueKind.String
                 ? value.GetString()
-                : throw Invalid(name, "must be text");
+                : throw Invalid(name, Texts.Now.MustBeText);
         }
 
         public int? OptionalNumber(string name)
@@ -111,7 +112,7 @@ namespace lunch.Models.Blueprints
 
             return value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number)
                 ? number
-                : throw Invalid(name, "must be a whole number");
+                : throw Invalid(name, Texts.Now.MustBeWholeNumber);
         }
 
         public JsonFields? OptionalObject(string name)
@@ -128,7 +129,7 @@ namespace lunch.Models.Blueprints
 
             return value.ValueKind == JsonValueKind.Array
                 ? value.EnumerateArray().Select((item, i) => new JsonFields(item, $"{FullName(name)}[{i}]")).ToList()
-                : throw Invalid(name, "must be a list");
+                : throw Invalid(name, Texts.Now.MustBeList);
         }
 
         /// <summary>For lists in which some items are a text and others an object.</summary>
@@ -142,7 +143,7 @@ namespace lunch.Models.Blueprints
                         ? (item.GetString(), (JsonFields?)null)
                         : (null, new JsonFields(item, $"{FullName(name)}[{i}]")))
                     .ToList()
-                : throw Invalid(name, "must be a list");
+                : throw Invalid(name, Texts.Now.MustBeList);
         }
 
         /// <summary>One text, or a list of them.</summary>
@@ -156,7 +157,7 @@ namespace lunch.Models.Blueprints
             return value.ValueKind == JsonValueKind.Array
                 && value.EnumerateArray().All(item => item.ValueKind == JsonValueKind.String)
                     ? value.EnumerateArray().Select(item => item.GetString()!).ToList()
-                    : throw Invalid(name, "must be text or a list of texts");
+                    : throw Invalid(name, Texts.Now.MustBeTexts);
         }
 
         /// <summary>One text, or a list of them.</summary>
@@ -169,12 +170,13 @@ namespace lunch.Models.Blueprints
             {
                 if (!known.Contains(property.Name))
                 {
-                    throw new FormatException($"\"{FullName(property.Name)}\" is not a known field.");
+                    throw Invalid(property.Name, Texts.Now.UnknownField);
                 }
             }
         }
 
-        public FormatException Invalid(string name, string problem) => new($"\"{FullName(name)}\" {problem}.");
+        public FormatException Invalid(string name, string problem) =>
+            new(Texts.Now.FieldInvalid(FullName(name), problem));
 
         // Not Path.GetInvalidFileNameChars(), which gives a different answer on Linux,
         // where the tests run.
@@ -194,7 +196,7 @@ namespace lunch.Models.Blueprints
                 && !reserved.Contains(name.Split('.')[0].TrimEnd(), StringComparer.OrdinalIgnoreCase);
         }
 
-        private FormatException Missing(string name) => Invalid(name, "is missing");
+        private FormatException Missing(string name) => Invalid(name, Texts.Now.IsMissing);
 
         private string FullName(string name) => path.Length == 0 ? name : $"{path}.{name}";
 

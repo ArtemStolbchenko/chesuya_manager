@@ -1,3 +1,4 @@
+using lunch.Languages;
 using lunch.Models.Blueprints;
 using System;
 using System.Collections.Generic;
@@ -48,7 +49,7 @@ namespace lunch.Models.Games
         private const string SystemVersion = "^10\\.";
 
         /// <exception cref="GameFilesException">The file is damaged, or of a kind lunch doesn't know.</exception>
-        public static VersionFile ReadVersion(string path) => Read(path, "Mojang's version file", root =>
+        public static VersionFile ReadVersion(string path) => Read(path, Texts.Now.MojangVersionFile, root =>
         {
             var libraries = root.RequiredList("libraries").Where(l => IsForThisSystem(l)).Select(ReadLibrary);
             var arguments = root.RequiredObject("arguments");
@@ -69,7 +70,7 @@ namespace lunch.Models.Games
 
         /// <summary>The sounds, languages and so on. Their paths are made from their hashes.</summary>
         /// <exception cref="GameFilesException">The file is damaged, or of a kind lunch doesn't know.</exception>
-        public static IReadOnlyList<GameFile> ReadAssets(string path) => Read(path, "Mojang's list of assets", root =>
+        public static IReadOnlyList<GameFile> ReadAssets(string path) => Read(path, Texts.Now.MojangAssetList, root =>
             WithoutDuplicates(root.RequiredObject("objects").AllObjects().Select(asset =>
             {
                 var sha1 = asset.Fields.RequiredSha1("hash");
@@ -79,7 +80,7 @@ namespace lunch.Models.Games
             })));
 
         /// <exception cref="GameFilesException">The file is damaged, or of a kind lunch doesn't know.</exception>
-        public static IReadOnlyList<GameFile> ReadJava(string path) => Read(path, "Mojang's list of Java's files", root =>
+        public static IReadOnlyList<GameFile> ReadJava(string path) => Read(path, Texts.Now.MojangJavaList, root =>
         {
             var files = new List<GameFile>();
 
@@ -91,10 +92,10 @@ namespace lunch.Models.Games
                     continue;
 
                 if (type != "file")
-                    throw fields.Invalid("type", $"is \"{type}\", which isn't used on Windows");
+                    throw fields.Invalid("type", Texts.Now.NotUsedOnWindows(type));
 
                 if (!JsonFields.IsSafePath(filePath))
-                    throw new FormatException($"\"{filePath}\" can't be used as a file name.");
+                    throw new FormatException(Texts.Now.NotAFileName(filePath));
 
                 files.Add(new GameFile(filePath, ReadFile(fields.RequiredObject("downloads").RequiredObject("raw"))));
             }
@@ -106,7 +107,7 @@ namespace lunch.Models.Games
         {
             // Such a library has to be unpacked before every start. Mojang stopped using them in 1.19.
             if (library.OptionalObject("natives") is not null)
-                throw new FormatException("this Minecraft is older than 1.19, and lunch can't run those yet.");
+                throw new FormatException(Texts.Now.MinecraftTooOld);
 
             var artifact = library.RequiredObject("downloads").RequiredObject("artifact");
             return new GameFile(artifact.RequiredPath("path"), ReadFile(artifact));
@@ -141,7 +142,7 @@ namespace lunch.Models.Games
                 var action = rule.RequiredText("action");
 
                 if (action is not ("allow" or "disallow"))
-                    throw rule.Invalid("action", "must be \"allow\" or \"disallow\"");
+                    throw rule.Invalid("action", Texts.Now.MustAllowOrDisallow);
 
                 // Extras that a launcher can offer, such as the demo or a window size. lunch has none.
                 if (rule.OptionalObject("features") is not null)
@@ -155,7 +156,7 @@ namespace lunch.Models.Games
                     os.RejectUnknown(isArgument ? ["name", "arch", "version"] : ["name", "arch"]);
 
                     if (os.OptionalText("version") is not (null or SystemVersion))
-                        throw os.Invalid("version", "is a version of Windows that lunch doesn't know");
+                        throw os.Invalid("version", Texts.Now.UnknownWindows);
 
                     if (os.OptionalText("arch") is { } arch && arch != Architecture)
                         continue;
@@ -175,7 +176,7 @@ namespace lunch.Models.Games
             foreach (var file in files)
             {
                 if (!byPath.TryAdd(file.Path, file) && byPath[file.Path].File.Sha1 != file.File.Sha1)
-                    throw new FormatException($"it lists two different files for \"{file.Path}\".");
+                    throw new FormatException(Texts.Now.TwoFilesFor(file.Path));
             }
 
             return [.. byPath.Values];
@@ -200,10 +201,7 @@ namespace lunch.Models.Games
             catch (Exception e) when (e is FormatException or JsonException or InvalidOperationException)
             {
                 // The hash was right, so downloading it again wouldn't help.
-                throw new GameFilesException(
-                    $"{what} can't be used. Ask the blueprint's author to check its versions, or "
-                        + $"get a newer lunch. Reason: {e.Message}",
-                    e);
+                throw new GameFilesException(Texts.Now.GameFileUnusable(what, e.Message), e);
             }
         }
     }

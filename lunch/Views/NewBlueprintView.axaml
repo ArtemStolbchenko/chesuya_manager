@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:lunch.ViewModels"
              xmlns:creating="using:lunch.Models.Creating"
+             xmlns:lang="using:lunch.Languages"
              x:Class="lunch.Views.NewBlueprintView"
              x:DataType="vm:NewBlueprintViewModel">
 
@@ -23,8 +24,8 @@
             Padding="16">
         <DockPanel>
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,12">
-                <Button DockPanel.Dock="Right" Content="Close" Command="{Binding CloseCommand}"/>
-                <TextBlock Text="Make a blueprint"
+                <Button DockPanel.Dock="Right" Content="{Binding Texts.Close, Source={x:Static lang:Language.Current}}" Command="{Binding CloseCommand}"/>
+                <TextBlock Text="{Binding Texts.MakeABlueprint, Source={x:Static lang:Language.Current}}"
                            FontSize="20"
                            FontWeight="Bold"
                            VerticalAlignment="Center"/>
@@ -38,42 +39,42 @@
                                 MaxWidth="620"
                                 HorizontalAlignment="Stretch">
                         <TextBlock TextWrapping="Wrap"
-                                   Text="Turns a game folder, such as an instance of XMCL, into a blueprint. The game folder stays as it is, and nothing is published."/>
+                                   Text="{Binding Texts.MakeIntro, Source={x:Static lang:Language.Current}}"/>
                         <StackPanel IsEnabled="{Binding !MakeCommand.IsRunning}" Spacing="12">
                             <DockPanel>
-                                <Button DockPanel.Dock="Right" Content="Choose game folder" Click="OnChooseGameClick"/>
-                                <TextBlock Text="{Binding From.Path, FallbackValue='Game folder'}"
+                                <Button DockPanel.Dock="Right" Content="{Binding Texts.ChooseGameFolder, Source={x:Static lang:Language.Current}}" Click="OnChooseGameClick"/>
+                                <TextBlock Text="{Binding FromText}"
                                            VerticalAlignment="Center"
                                            TextWrapping="Wrap"
                                            Margin="0,0,12,0"/>
                             </DockPanel>
                             <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8">
-                                <TextBlock Text="Name" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding Texts.Name, Source={x:Static lang:Language.Current}}" VerticalAlignment="Center"/>
                                 <TextBox Grid.Column="1"
                                          Text="{Binding Name}"
-                                         AutomationProperties.Name="Name"/>
-                                <TextBlock Grid.Row="1" Text="Folder name" VerticalAlignment="Center"/>
+                                         AutomationProperties.Name="{Binding Texts.Name, Source={x:Static lang:Language.Current}}"/>
+                                <TextBlock Grid.Row="1" Text="{Binding Texts.FolderName, Source={x:Static lang:Language.Current}}" VerticalAlignment="Center"/>
                                 <TextBox Grid.Row="1"
                                          Grid.Column="1"
                                          Text="{Binding Id}"
-                                         ToolTip.Tip="Don't change it once friends have the pack, or they get a second one."
-                                         AutomationProperties.Name="Folder name"/>
+                                         ToolTip.Tip="{Binding Texts.FolderNameTip, Source={x:Static lang:Language.Current}}"
+                                         AutomationProperties.Name="{Binding Texts.FolderName, Source={x:Static lang:Language.Current}}"/>
                                 <TextBlock Grid.Row="2" Text="Minecraft" VerticalAlignment="Center"/>
                                 <TextBox Grid.Row="2"
                                          Grid.Column="1"
                                          Text="{Binding Minecraft}"
-                                         PlaceholderText="Such as 1.20.1"
+                                         PlaceholderText="{Binding Texts.SuchAsVersion, Source={x:Static lang:Language.Current}}"
                                          AutomationProperties.Name="Minecraft"/>
                                 <TextBlock Grid.Row="3" Text="NeoForge" VerticalAlignment="Center"/>
                                 <TextBox Grid.Row="3"
                                          Grid.Column="1"
                                          Text="{Binding NeoForge}"
-                                         PlaceholderText="Such as 47.1.106, or empty for none"
+                                         PlaceholderText="{Binding Texts.SuchAsLoader, Source={x:Static lang:Language.Current}}"
                                          AutomationProperties.Name="NeoForge"/>
                             </Grid>
                             <DockPanel>
-                                <Button DockPanel.Dock="Right" Content="Choose where to save" Click="OnChooseSaveInClick"/>
-                                <TextBlock Text="{Binding SaveIn, TargetNullValue='Save it in, such as your copy of the blueprint repo'}"
+                                <Button DockPanel.Dock="Right" Content="{Binding Texts.ChooseWhereToSave, Source={x:Static lang:Language.Current}}" Click="OnChooseSaveInClick"/>
+                                <TextBlock Text="{Binding SaveInText}"
                                            VerticalAlignment="Center"
                                            TextWrapping="Wrap"
                                            Margin="0,0,12,0"/>
@@ -83,11 +84,11 @@
                                    IsVisible="{Binding Problem, Converter={x:Static ObjectConverters.IsNotNull}}"
                                    Foreground="OrangeRed"
                                    TextWrapping="Wrap"/>
-                        <TextBlock Text="It wasn't made. The notice below says why."
+                        <TextBlock Text="{Binding Texts.NotMadeSeeNotice, Source={x:Static lang:Language.Current}}"
                                    IsVisible="{Binding HasFailed}"
                                    Foreground="OrangeRed"
                                    TextWrapping="Wrap"/>
-                        <Button Content="Make blueprint" Command="{Binding MakeCommand}"/>
+                        <Button Content="{Binding Texts.MakeBlueprint, Source={x:Static lang:Language.Current}}" Command="{Binding MakeCommand}"/>
                         <StackPanel IsVisible="{Binding Progress, Converter={x:Static ObjectConverters.IsNotNull}}"
                                     Spacing="4">
                             <TextBlock Text="{Binding ProgressText}"/>
@@ -99,10 +100,10 @@
                     <!-- The result -->
                     <StackPanel IsVisible="{Binding !IsAsking}" Margin="0,0,16,0">
                         <SelectableTextBlock Text="{Binding Made.Summary, FallbackValue=''}" TextWrapping="Wrap"/>
-                        <TextBlock Text="The list of blueprints now shows this folder, so you can install the pack and try it. &quot;Use GitHub&quot; goes back."
+                        <TextBlock Text="{Binding Texts.TryItNow, Source={x:Static lang:Language.Current}}"
                                    TextWrapping="Wrap"
                                    Margin="0,8,0,16"/>
-                        <TextBlock Text="Check before you publish it"
+                        <TextBlock Text="{Binding Texts.CheckBeforePublishing, Source={x:Static lang:Language.Current}}"
                                    IsVisible="{Binding Made.ToCheck.Count, FallbackValue=0}"
                                    FontSize="16"
                                    FontWeight="Bold"
@@ -110,7 +111,7 @@
                                    Margin="0,0,0,8"/>
                         <ItemsControl ItemsSource="{Binding Made.ToCheck, FallbackValue={x:Null}}"
                                       ItemTemplate="{StaticResource Section}"/>
-                        <TextBlock Text="What ended up where"
+                        <TextBlock Text="{Binding Texts.WhatEndedUpWhere, Source={x:Static lang:Language.Current}}"
                                    FontSize="16"
                                    FontWeight="Bold"
                                    Margin="0,0,0,8"/>

@@ -1,7 +1,9 @@
+using lunch.Languages;
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading;
@@ -19,6 +21,8 @@ namespace lunch.Models.Events
 
         private static readonly JsonSerializerOptions JsonOptions = new()
         {
+            // Only escapes what JSON needs, so that the file can be read in any language.
+            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
             Converters = { new JsonStringEnumConverter(namingPolicy: null, allowIntegerValues: false) },
             DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
             IgnoreReadOnlyProperties = true,
@@ -128,7 +132,7 @@ namespace lunch.Models.Events
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                TellOnceAboutFailure("Older events can't be shown, and new ones may be gone after a restart", exception);
+                TellOnceAboutFailure(Texts.Now.LogNotRead(exception.Message));
             }
         }
 
@@ -145,7 +149,7 @@ namespace lunch.Models.Events
             }
 
             var time = before.Count > 0 ? before[^1].Time : DateTimeOffset.UnixEpoch;
-            return new LogEvent(time, EventLevel.Warning, "This entry of the event log is damaged and can't be shown.");
+            return new LogEvent(time, EventLevel.Warning, Texts.Now.EntryDamaged);
         }
 
         private void SaveUnsaved()
@@ -171,7 +175,7 @@ namespace lunch.Models.Events
                 {
                     // The events stay in the queue and are tried again with the next one.
                     startOnNewLine = true;
-                    TellOnceAboutFailure("What happens now may be gone after a restart", exception);
+                    TellOnceAboutFailure(Texts.Now.LogNotSaved(exception.Message));
                     return;
                 }
 
@@ -197,16 +201,13 @@ namespace lunch.Models.Events
             startOnNewLine = false;
         }
 
-        private void TellOnceAboutFailure(string consequence, Exception exception)
+        private void TellOnceAboutFailure(string message)
         {
             if (toldAboutFailure)
                 return;
 
             toldAboutFailure = true;
-            Warning(
-                $"The event log can't be opened or saved. {consequence}, but lunch keeps working. "
-                    + $"Check that the disk isn't full and that lunch may use this file. Reason: {exception.Message}",
-                file: path);
+            Warning(message, file: path);
         }
     }
 }

@@ -1,3 +1,4 @@
+using lunch.Languages;
 using System;
 
 namespace lunch.Models.Internet
@@ -15,5 +16,5 @@ namespace lunch.Models.Internet
     /// answer that everything using <see cref="Network"/> has to handle.
     /// </summary>
     internal sealed class NoInternetException(Exception? cause = null)
-        : NetworkException("There is no internet.", cause);
+        : NetworkException(Texts.Now.NoInternet, cause);
 }

@@ -1,3 +1,4 @@
+using lunch.Languages;
 using lunch.Models.Players;
 using System;
 using System.Collections.Generic;
@@ -63,9 +64,7 @@ namespace lunch.Models.Games
             string Fill(string argument) => Placeholder().Replace(argument, match =>
                 values.TryGetValue(match.Groups[1].Value, out var value)
                     ? value
-                    : throw new GameFilesException(
-                        $"It asks for \"{match.Value}\", which this version of lunch doesn't know. Get a newer lunch "
-                            + "and try again."));
+                    : throw new GameFilesException(Texts.Now.GameAsksForUnknown(match.Value)));
 
             return new StartCommand(
                 game.Java,
@@ -132,7 +131,7 @@ namespace lunch.Models.Games
             {
                 process.Kill(entireProcessTree: true);
                 await process.WaitForExitAsync();
-                Remember($"It was stopped, because it took longer than {ToolLimit.TotalMinutes} minutes.");
+                Remember(Texts.Now.ToolTooSlow(ToolLimit.TotalMinutes));
             }
 
             lock (lines)
@@ -150,7 +149,7 @@ namespace lunch.Models.Games
         }
 
         private static Process Start(ProcessStartInfo start) =>
-            Process.Start(start) ?? throw new InvalidOperationException("No new program was started.");
+            Process.Start(start) ?? throw new InvalidOperationException(Texts.Now.NoProgramStarted);
 
         [GeneratedRegex(@"\$\{([^}]*)\}")]
         private static partial Regex Placeholder();

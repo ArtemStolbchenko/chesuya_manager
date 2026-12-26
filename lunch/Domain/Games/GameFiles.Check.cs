@@ -1,3 +1,4 @@
+using lunch.Languages;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -62,9 +63,9 @@ namespace lunch.Models.Games
             if (lists.Count > 0)
                 return lists;
 
-            var files = Shared(version.Libraries, "libraries", "Library")
-                .Concat(Shared(MojangFiles.ReadAssets(assetIndex), "assets/objects", "Asset"))
-                .Concat(Shared(MojangFiles.ReadJava(javaList), $"java/{javaListSha1}", "Java's file"))
+            var files = Shared(version.Libraries, "libraries", Texts.Now.LibraryFile)
+                .Concat(Shared(MojangFiles.ReadAssets(assetIndex), "assets/objects", Texts.Now.AssetFile))
+                .Concat(Shared(MojangFiles.ReadJava(javaList), $"java/{javaListSha1}", Texts.Now.JavaFile))
                 .Select(f => (f.Target, f.File.Sha1))
                 .Append((folders.MinecraftJar, version.Jar.Sha1));
 

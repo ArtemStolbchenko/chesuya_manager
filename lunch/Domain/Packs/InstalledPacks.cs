@@ -1,3 +1,4 @@
+using lunch.Languages;
 using lunch.Models.Blueprints;
 using lunch.Models.Downloading;
 using lunch.Models.Events;
@@ -100,10 +101,7 @@ namespace lunch.Models.Packs
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                eventLog.Problem(
-                    "The installed packs can't be read. Check that lunch may open their folder, and restart "
-                        + $"lunch. Reason: {e.Message}",
-                    file: packsFolder);
+                eventLog.Problem(Texts.Now.PacksNotRead(e.Message), file: packsFolder);
                 return [];
             }
         }
@@ -121,7 +119,7 @@ namespace lunch.Models.Packs
                 var pack = new Pack(
                     folder,
                     JsonSerializer.Deserialize<PackRecord>(stream, JsonOptions)
-                        ?? throw new JsonException("The file is empty."));
+                        ?? throw new JsonException(Texts.Now.FileIsEmpty));
 
                 if (pack.Problem is { } problem)
                     eventLog.Warning(problem, pack: pack.Id, file: folder);
@@ -131,8 +129,7 @@ namespace lunch.Models.Packs
             catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
             {
                 eventLog.Warning(
-                    "This pack can't be used, because its list of files is missing or damaged. Nothing in its "
-                        + $"folder was changed, so its worlds are still there. Reason: {e.Message}",
+                    Texts.Now.PackUnusable(e.Message),
                     pack: Path.GetFileName(folder),
                     file: path);
                 return null;
@@ -146,17 +143,17 @@ namespace lunch.Models.Packs
             try
             {
                 var pack = await InstallOrThrowAsync(listed, progress);
-                eventLog.Info($"{name} was installed.", pack: listed.Id);
+                eventLog.Info(Texts.Now.Installed(name), pack: listed.Id);
                 return pack;
             }
             catch (InstallFailedException e)
             {
-                eventLog.Problem($"{name} wasn't installed. {e.Message}", pack: listed.Id, file: e.File);
+                eventLog.Problem(Texts.Now.NotInstalled(name, e.Message), pack: listed.Id, file: e.File);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 eventLog.Problem(
-                    $"{name} wasn't installed. {WriteAdvice} Reason: {e.Message}", pack: listed.Id);
+                    Texts.Now.NotInstalled(name, Texts.Now.FilesNotSaved(e.Message)), pack: listed.Id);
             }
 
             return null;
@@ -232,14 +229,11 @@ namespace lunch.Models.Packs
         private static void RejectExisting(string folder)
         {
             if (File.Exists(Path.Combine(folder, Pack.RecordFileName)))
-                throw new InstallFailedException("It is already installed.", folder);
+                throw new InstallFailedException(Texts.Now.AlreadyInstalled, folder);
 
             if (Path.Exists(folder))
             {
-                throw new InstallFailedException(
-                    "There already is something else in the place where it should go. Move that somewhere "
-                        + "else and try again. If it was a pack before, its worlds may still be in it.",
-                    folder);
+                throw new InstallFailedException(Texts.Now.PlaceIsTaken, folder);
             }
         }
 
@@ -278,8 +272,7 @@ namespace lunch.Models.Packs
             if (Reading(path, () => item.LinkTarget) is not null)
             {
                 throw new InstallFailedException(
-                    "One of the blueprint's files is a link, and only normal files and folders are allowed. "
-                        + "Ask the blueprint's author to replace it.",
+                    Texts.Now.BlueprintFileIsLink,
                     $"{BlueprintReader.FilesFolderName}/{path}");
             }
         }
@@ -299,9 +292,7 @@ namespace lunch.Models.Packs
                     if (files.Contains(path[..end]))
                     {
                         throw new InstallFailedException(
-                            $"The blueprint has a file \"{path[..end]}\", and also needs a folder with that name "
-                                + $"for \"{path}\". Ask the blueprint's author to rename one of them.",
-                            path[..end]);
+                            Texts.Now.FileUsedAsFolder(path[..end], path), path[..end]);
                     }
                 }
             }
@@ -421,8 +412,7 @@ namespace lunch.Models.Packs
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 throw new InstallFailedException(
-                    "One of the blueprint's files can't be read. Check that it still exists and isn't open in "
-                        + $"another program, and try again. Reason: {e.Message}",
+                    Texts.Now.BlueprintFileNotRead(e.Message),
                     $"{BlueprintReader.FilesFolderName}/{path}",
                     e);
             }
@@ -441,11 +431,7 @@ namespace lunch.Models.Packs
         }
 
         private static InstallFailedException CannotWrite(string path, Exception reason) =>
-            new($"{WriteAdvice} Reason: {reason.Message}", path, reason);
-
-        private static string WriteAdvice =>
-            "Its files can't be saved. Check that the disk isn't full and that lunch may use its own folder, "
-                + "and try again.";
+            new(Texts.Now.FilesNotSaved(reason.Message), path, reason);
 
         // Without a buffer, so that a full disk is noticed when writing and not when closing.
         private static Stream CreateFile(string path) =>
@@ -529,7 +515,7 @@ namespace lunch.Models.Packs
                 if (TryDelete(unfinished) is { } failure)
                     WarnAboutLeftovers(unfinished, failure);
                 else
-                    eventLog.Info("An install or update that wasn't finished last time was cleaned up.");
+                    eventLog.Info(Texts.Now.UnfinishedCleanedUp);
             }
         }
 
@@ -570,10 +556,7 @@ namespace lunch.Models.Packs
         }
 
         private void WarnAboutLeftovers(string path, Exception reason) =>
-            eventLog.Warning(
-                "What is left of an install or update couldn't be cleaned up. It only takes up space, and lunch tries "
-                    + $"again at the next start. Reason: {reason.Message}",
-                file: path);
+            eventLog.Warning(Texts.Now.LeftoversStay(reason.Message), file: path);
 
         private static FileStream Lock(string unfinished) =>
             new(

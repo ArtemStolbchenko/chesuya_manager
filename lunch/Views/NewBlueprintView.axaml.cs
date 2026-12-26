@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using lunch.Languages;
 using lunch.ViewModels;
 using System.Threading.Tasks;
 
@@ -18,7 +19,7 @@ namespace lunch.Views
         {
             if (DataContext is NewBlueprintViewModel viewModel
                 && await PickAsync(
-                    "Choose the game folder, with \"mods\" and \"config\" in it",
+                    Texts.Now.PickGameFolder,
                     await viewModel.FindGameFoldersAsync()) is { } path)
             {
                 await viewModel.ChooseGameFolderAsync(path);
@@ -28,7 +29,7 @@ namespace lunch.Views
         private async void OnChooseSaveInClick(object? sender, RoutedEventArgs e)
         {
             if (DataContext is NewBlueprintViewModel viewModel
-                && await PickAsync("Choose where to save the blueprint", viewModel.SaveIn) is { } path)
+                && await PickAsync(Texts.Now.PickWhereToSave, viewModel.SaveIn) is { } path)
             {
                 viewModel.ChooseSaveIn(path);
             }

@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:lunch.ViewModels"
+             xmlns:lang="using:lunch.Languages"
              x:Class="lunch.Views.BlueprintListView"
              x:DataType="vm:BlueprintListViewModel">
 
@@ -10,15 +11,15 @@
         <DockPanel>
             <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
-                    <Button Content="Look again"
+                    <Button Content="{Binding Texts.LookAgain, Source={x:Static lang:Language.Current}}"
                             Command="{Binding LookAgainCommand}"/>
-                    <Button Content="Use GitHub"
+                    <Button Content="{Binding Texts.UseGitHub, Source={x:Static lang:Language.Current}}"
                             Command="{Binding UseRepoCommand}"
                             ToolTip.Tip="{Binding Repo}"
                             IsVisible="{Binding Folder, Converter={x:Static ObjectConverters.IsNotNull}}"/>
-                    <Button Content="Choose folder" Click="OnChooseClick"/>
+                    <Button Content="{Binding Texts.ChooseFolder, Source={x:Static lang:Language.Current}}" Click="OnChooseClick"/>
                 </StackPanel>
-                <TextBlock Text="Blueprints" VerticalAlignment="Center"/>
+                <TextBlock Text="{Binding Texts.Blueprints, Source={x:Static lang:Language.Current}}" VerticalAlignment="Center"/>
             </DockPanel>
 
             <TextBlock DockPanel.Dock="Top"
@@ -49,11 +50,11 @@
                                             Orientation="Horizontal"
                                             Spacing="8"
                                             Margin="12,0,0,0">
-                                    <Button Content="Install"
+                                    <Button Content="{Binding Texts.Install, Source={x:Static lang:Language.Current}}"
                                             Command="{Binding $parent[UserControl].((vm:BlueprintListViewModel)DataContext).InstallCommand}"
                                             CommandParameter="{Binding}"
                                             IsVisible="{Binding CanInstall}"/>
-                                    <Button Content="Update"
+                                    <Button Content="{Binding Texts.Update, Source={x:Static lang:Language.Current}}"
                                             Command="{Binding $parent[UserControl].((vm:BlueprintListViewModel)DataContext).InstallCommand}"
                                             CommandParameter="{Binding}"
                                             IsVisible="{Binding CanUpdate}"/>
@@ -65,7 +66,7 @@
                                                      Maximum="{Binding Progress.Total, FallbackValue=1}"
                                                      Value="{Binding Progress.Finished, FallbackValue=0}"/>
                                     </StackPanel>
-                                    <Button Content="Repair"
+                                    <Button Content="{Binding Texts.Repair, Source={x:Static lang:Language.Current}}"
                                             Command="{Binding $parent[UserControl].((vm:BlueprintListViewModel)DataContext).RepairCommand}"
                                             CommandParameter="{Binding}"
                                             IsVisible="{Binding CanRepair}"/>
@@ -73,7 +74,7 @@
                                             Command="{Binding $parent[UserControl].((vm:BlueprintListViewModel)DataContext).PlayCommand}"
                                             CommandParameter="{Binding}"
                                             IsVisible="{Binding CanPlay}"/>
-                                    <TextBlock Text="Playing"
+                                    <TextBlock Text="{Binding Texts.Playing, Source={x:Static lang:Language.Current}}"
                                                IsVisible="{Binding IsPlaying}"
                                                VerticalAlignment="Center"
                                                Opacity="0.7"/>

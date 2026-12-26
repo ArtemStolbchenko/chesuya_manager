@@ -1,3 +1,4 @@
+using lunch.Languages;
 using lunch.Models.Players;
 using System;
 using System.Collections.Generic;
@@ -58,15 +59,15 @@ namespace lunch.Models.Creating
         public static IReadOnlyList<string> FindIn(string text)
         {
             var found = new List<string>();
-            Look(Secret(), "a password or key");
-            Look(ServerAddress(), "the address of a server");
-            Look(UserFolder(), "a folder of a Windows user");
+            Look(Secret(), Texts.Now.PasswordOrKey);
+            Look(ServerAddress(), Texts.Now.ServerAddress);
+            Look(UserFolder(), Texts.Now.WindowsUserFolder);
             return found;
 
             void Look(Regex pattern, string what)
             {
                 if (pattern.Match(text) is { Success: true } match)
-                    found.Add($"{what} (line {text.AsSpan(0, match.Index).Count('\n') + 1})");
+                    found.Add(Texts.Now.OnLine(what, text.AsSpan(0, match.Index).Count('\n') + 1));
             }
         }
 

@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using lunch.Languages;
 using lunch.ViewModels;
 
 namespace lunch.Views
@@ -22,7 +23,7 @@ namespace lunch.Views
             }
 
             var chosen = await window.StorageProvider.OpenFolderPickerAsync(
-                new FolderPickerOpenOptions { Title = "Choose the folder that your blueprints are in" });
+                new FolderPickerOpenOptions { Title = Texts.Now.ChooseBlueprintFolder });
 
             // Empty if the player closed the picker. Only a folder on a drive or network has a path.
             if (chosen.Count > 0 && chosen[0].TryGetLocalPath() is { } path)

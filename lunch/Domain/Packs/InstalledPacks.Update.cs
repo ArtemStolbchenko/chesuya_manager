@@ -1,3 +1,4 @@
+using lunch.Languages;
 using lunch.Models.Blueprints;
 using lunch.Models.Sources;
 using System;
@@ -59,22 +60,22 @@ namespace lunch.Models.Packs
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                eventLog.Warning(
-                    $"lunch couldn't check if there is an update for {blueprint.Name}, because the blueprint's "
-                        + $"files can't be read. Look again to retry. Reason: {e.Message}",
-                    pack: pack.Id);
+                eventLog.Warning(Texts.Now.UpdateNotChecked(blueprint.Name, e.Message), pack: pack.Id);
                 return false;
             }
         }
 
         private Task<Pack?> TryUpdateAsync(UsableBlueprint listed, IProgress<InstallProgress>? progress) =>
             TryChangeAsync(
-                listed.Id, listed.Blueprint.Name, "updated", pack => UpdateOrThrowAsync(listed, pack, progress));
+                listed.Id,
+                listed.Blueprint.Name,
+                isRepair: false,
+                pack => UpdateOrThrowAsync(listed, pack, progress));
 
         /// <summary>Changes a pack completely or not at all, while nothing else can use it.</summary>
-        /// <param name="done">What to call it in messages, such as "updated".</param>
+        /// <param name="isRepair">Whether to call it a repair in messages, and not an update.</param>
         /// <returns>The pack as it is now, or null if it can't be used at the moment.</returns>
-        private async Task<Pack?> TryChangeAsync(string id, string name, string done, Func<Pack, Task<Pack>> change)
+        private async Task<Pack?> TryChangeAsync(string id, string name, bool isRepair, Func<Pack, Task<Pack>> change)
         {
             var folder = Path.Combine(packsFolder, id);
             FileStream inUse;
@@ -86,8 +87,9 @@ namespace lunch.Models.Packs
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 eventLog.Problem(
-                    $"{name} wasn't {done}, because its folder can't be used. Check that it isn't being played or "
-                        + $"changed in another lunch window, and try again. Reason: {e.Message}",
+                    isRepair
+                        ? Texts.Now.NotRepairedInUse(name, e.Message)
+                        : Texts.Now.NotUpdatedInUse(name, e.Message),
                     pack: id);
                 return Read(folder);
             }
@@ -110,14 +112,18 @@ namespace lunch.Models.Packs
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                 {
-                    reason = $"{WriteAdvice} Reason: {e.Message}";
+                    reason = Texts.Now.FilesNotSaved(e.Message);
                 }
 
                 var isBack = FinishUpdate(folder, afterCrash: false);
                 eventLog.Problem(
-                    isBack
-                        ? $"{name} wasn't {done}, and is still as it was. {reason}"
-                        : $"{name} wasn't {done}. {reason}",
+                    (isRepair, isBack) switch
+                    {
+                        (true, true) => Texts.Now.NotRepairedAndUnchanged(name, reason),
+                        (true, false) => Texts.Now.NotRepaired(name, reason),
+                        (false, true) => Texts.Now.NotUpdatedAndUnchanged(name, reason),
+                        (false, false) => Texts.Now.NotUpdated(name, reason),
+                    },
                     pack: id,
                     file: file);
 
@@ -135,7 +141,7 @@ namespace lunch.Models.Packs
                 RejectUnknownGame(blueprint);
 
             if (IsGameRunning(pack))
-                throw new InstallFailedException(StillRunning);
+                throw new InstallFailedException(Texts.Now.StillRunning);
 
             // Before anything else, because opening a world in another version changes it for good.
             var backup = versionChange is null ? null : BackUpWorlds(pack);
@@ -249,11 +255,12 @@ namespace lunch.Models.Packs
 
             var before = Describe(record.Minecraft, record.Loader);
             var after = Describe(MinecraftOf(blueprint), LoaderOf(blueprint));
-            return before == after ? $"from one edition of {before} to another" : $"from {before} to {after}";
+            return before == after ? Texts.Now.EditionChange(before) : Texts.Now.VersionChange(before, after);
 
             static string Describe(PackVersion minecraft, PackLoader? loader) =>
-                $"Minecraft {minecraft.Version} "
-                    + (loader is null ? "without a loader" : $"with {loader.Type} {loader.Version}");
+                loader is null
+                    ? Texts.Now.MinecraftWithout(minecraft.Version)
+                    : Texts.Now.MinecraftWith(minecraft.Version, loader.Type, loader.Version);
         }
 
         /// <summary>
@@ -268,10 +275,7 @@ namespace lunch.Models.Packs
             {
                 if (new DirectoryInfo(Path.Combine(gameFolder, folder)).LinkTarget is { } target)
                 {
-                    throw new InstallFailedException(
-                        $"One of the pack's folders is a link to \"{target}\", and lunch doesn't change files "
-                            + "outside the pack. Replace the link by a normal folder and try again.",
-                        folder);
+                    throw new InstallFailedException(Texts.Now.FolderIsLink(target), folder);
                 }
             }
         }
@@ -324,7 +328,7 @@ namespace lunch.Models.Packs
                 {
                     var list = JsonSerializer.Deserialize<FileSwapList>(
                         File.ReadAllBytes(Path.Combine(swap.Folder, FileSwap.ListFileName)), JsonOptions);
-                    swap.Undo(list ?? throw new JsonException("The list of changes is empty."));
+                    swap.Undo(list ?? throw new JsonException(Texts.Now.ListOfChangesEmpty));
                 }
                 catch (InstallFailedException e)
                 {
@@ -339,10 +343,7 @@ namespace lunch.Models.Packs
 
                 if (afterCrash)
                 {
-                    eventLog.Warning(
-                        "The last update or repair of this pack was cut off, so lunch put everything back as it "
-                            + "was. You can try it again.",
-                        pack: Path.GetFileName(folder));
+                    eventLog.Warning(Texts.Now.PutBack, pack: Path.GetFileName(folder));
                 }
 
                 KeepDownloads(swap.Folder);
@@ -353,12 +354,7 @@ namespace lunch.Models.Packs
         }
 
         private void ReportStuck(string folder, string? file, string reason) =>
-            eventLog.Problem(
-                "An update or repair of this pack stopped halfway, and lunch can't put its old files back yet. They are "
-                    + "safe in the folder \"update\" in the pack's folder, so don't delete that. Solve the "
-                    + $"reason below and press Look again. Reason: {reason}",
-                pack: Path.GetFileName(folder),
-                file: file);
+            eventLog.Problem(Texts.Now.Stuck(reason), pack: Path.GetFileName(folder), file: file);
 
         /// <summary>Only call this when the swap is done or undone.</summary>
         private void DeleteUpdateFolder(FileSwap swap)
@@ -389,24 +385,20 @@ namespace lunch.Models.Packs
             var added = plan.Changes.Count(c => c.OldSha1 is null);
             var removed = plan.Changes.Count(c => c.NewSha1 is null);
             var replaced = plan.Changes.Count - added - removed;
-            var kept = plan.KeptSettings switch
-            {
-                0 => "",
-                1 => " One settings file that was changed on this PC was kept.",
-                var count => $" {count} settings files that were changed on this PC were kept.",
-            };
+            var sentences = new List<string> { Texts.Now.Updated(name) };
 
-            var versions = versionChange is null ? "" : $" It went {versionChange}.";
-            var worlds = backup is null
-                ? ""
-                : " Copies of the worlds from before are in its folder \"backups\". lunch never deletes those, so "
-                    + "do that yourself once you don't need them anymore.";
+            if (versionChange is not null)
+                sentences.Add(Texts.Now.WentTo(versionChange));
 
-            eventLog.Info(
-                $"{name} was updated.{versions} Files added: {added}, replaced: {replaced}, removed: {removed}.{kept}"
-                    + worlds,
-                pack: id,
-                file: backup);
+            sentences.Add(Texts.Now.UpdatedFiles(added, replaced, removed));
+
+            if (plan.KeptSettings > 0)
+                sentences.Add(Texts.Now.SettingsKept(plan.KeptSettings));
+
+            if (backup is not null)
+                sentences.Add(Texts.Now.WorldsCopied);
+
+            eventLog.Info(string.Join(' ', sentences), pack: id, file: backup);
         }
 
         private static IEnumerable<PackFile> FilesOf(IEnumerable<Download> downloads) =>

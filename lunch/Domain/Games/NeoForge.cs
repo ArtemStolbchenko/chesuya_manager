@@ -1,3 +1,4 @@
+using lunch.Languages;
 using System;
 using System.Linq;
 using System.Threading.Tasks;
@@ -21,8 +22,7 @@ namespace lunch.Models.Games
 
         public string? WhyRefused(string minecraftVersion) => minecraftVersion == Minecraft
             ? null
-            : $"This version of lunch can only install NeoForge for Minecraft {Minecraft}, and the pack uses "
-                + $"{minecraftVersion}. Get a newer lunch and try again.";
+            : Texts.Now.NeoForgeOnlyFor(Minecraft, minecraftVersion);
 
         public Uri InstallerAddress(string minecraftVersion, string loaderVersion)
         {
@@ -33,14 +33,12 @@ namespace lunch.Models.Games
 
         public LoaderPlan Read(LoaderFolders folders, string loaderVersion, VersionFile minecraft)
         {
-            var plan = InstallerJar.Read(folders, "NeoForge's installer", minecraft);
+            var plan = InstallerJar.Read(folders, Texts.Now.NeoForgeInstaller, minecraft);
             var changedGame = MavenPath.Of($"net.neoforged:forge:{Minecraft}-{loaderVersion}:client");
 
             return plan.Made.Contains(LoaderFolders.At(folders.Libraries, changedGame))
                 ? plan
-                : throw new GameFilesException(
-                    $"The blueprint says NeoForge {loaderVersion}, but its installer is for something else. Ask the "
-                        + "blueprint's author to correct it.");
+                : throw new GameFilesException(Texts.Now.WrongInstaller(loaderVersion));
         }
 
         public Task InstallAsync(LoaderPlan plan, string java, Action stepDone) =>

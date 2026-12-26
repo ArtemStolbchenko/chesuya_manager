@@ -226,6 +226,22 @@ event says when it happened, which pack and file it was about, and one of these:
 - The log can be opened in lunch, is saved on the PC, and can be copied to send to
   someone who helps. lunch never sends it anywhere by itself.
 
+## Languages
+
+lunch speaks English, German, Dutch, Norwegian (Bokmål), Polish, Ukrainian, and a playful
+Transcarpathian Ukrainian. That last one is the default, and calls the app "лунчір".
+Everywhere else, and in the names of files and folders, it is called lunch.
+
+- **Switching works at once**, without a restart, and is remembered. The list is at the top of the
+  window, with each language under its own name, so that nobody has to read another one to find it.
+- **Everything lunch says is translated**, including the event log, download failures and mistakes
+  in a blueprint. What isn't translated yet is said in English, and a test fails.
+- **Events keep the language they were written in**, because they are a record of what lunch said.
+  Only the words around them change.
+- The reason that Windows or .NET gives for a failure, and what authors write in their blueprints,
+  stay in the language they come in.
+- The playful language may joke, but not where it makes a message about worlds or files less clear.
+
 ## Working without internet
 
 Everything that is already on the PC must work without internet: starting packs,
@@ -258,7 +274,7 @@ importing, exporting to a folder, and installing from a full copy.
 ```
 %LOCALAPPDATA%\lunch\
   events.jsonl        the event log, one event per line
-  settings.json       the username and other choices
+  settings.json       the username, language and other choices
   nearby.json         the hashes of files found on this PC
   sources\            local copies of blueprint repos
   shared\             libraries, assets, Java, and Mojang's lists of names

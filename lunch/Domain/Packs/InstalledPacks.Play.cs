@@ -1,3 +1,4 @@
+using lunch.Languages;
 using lunch.Models.Games;
 using System;
 using System.ComponentModel;
@@ -11,9 +12,6 @@ namespace lunch.Models.Packs
     /// <summary>Playing an installed pack.</summary>
     internal sealed partial class InstalledPacks
     {
-        private const string StillRunning =
-            "Its game is still running. Close it, or any program that has the game's log open, and try again.";
-
         /// <summary>
         /// Starts a pack and waits until the player closes the game. Uses only what is on this PC.
         /// If it can't be started or stops with an error, that is reported.
@@ -36,10 +34,7 @@ namespace lunch.Models.Packs
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                eventLog.Problem(
-                    "The pack wasn't started, because its folder can't be used. Check that it isn't being played or "
-                        + $"changed in another lunch window, and try again. Reason: {e.Message}",
-                    pack: id);
+                eventLog.Problem(Texts.Now.PackInUse(e.Message), pack: id);
                 return null;
             }
 
@@ -51,7 +46,7 @@ namespace lunch.Models.Packs
 
                 if (IsGameRunning(pack))
                 {
-                    eventLog.Problem($"{pack.Record.Name} wasn't started. {StillRunning}", pack: id);
+                    eventLog.Problem(Texts.Now.NotStarted(pack.Record.Name, Texts.Now.StillRunning), pack: id);
                     return null;
                 }
 
@@ -126,9 +121,7 @@ namespace lunch.Models.Packs
             catch (Exception e) when (e is GameFilesException or IOException or UnauthorizedAccessException)
             {
                 eventLog.Problem(
-                    $"{record.Name} wasn't started. {e.Message} If this keeps happening, move the pack's folder "
-                        + "somewhere else, press Look again, and install it again. Its worlds stay in the folder you "
-                        + "moved, under \"game\\saves\".",
+                    Texts.Now.NotStartedReinstall(record.Name, e.Message),
                     pack: pack.Id,
                     file: pack.Folder);
                 return (null, null);
@@ -146,14 +139,13 @@ namespace lunch.Models.Packs
             try
             {
                 var running = run(command);
-                eventLog.Info($"{name} was started.", pack: pack.Id);
+                eventLog.Info(Texts.Now.Started(name), pack: pack.Id);
                 exitCode = await running;
             }
             catch (Exception e) when (e is Win32Exception or InvalidOperationException)
             {
                 eventLog.Problem(
-                    $"{name} wasn't started, because Windows refused to start its Java. A virus scanner may be "
-                        + $"blocking it. Reason: {e.Message}",
+                    Texts.Now.JavaRefused(name, e.Message),
                     pack: pack.Id,
                     file: command.Program);
                 return;
@@ -161,7 +153,7 @@ namespace lunch.Models.Packs
 
             if (exitCode == 0)
             {
-                eventLog.Info($"{name} was closed.", pack: pack.Id);
+                eventLog.Info(Texts.Now.Closed(name), pack: pack.Id);
                 return;
             }
 
@@ -169,12 +161,7 @@ namespace lunch.Models.Packs
             var log = GameLogOf(pack);
             var hasLog = File.Exists(log) && File.GetLastWriteTimeUtc(log) >= started;
             eventLog.Problem(
-                $"{name} stopped with an error (code {exitCode}). "
-                    + (hasLog
-                        ? "The game's own log says what happened. Look at its last lines, or send it to someone who "
-                            + "helps."
-                        : "It stopped before it wrote its own log. Restart the PC and try again. If that doesn't "
-                            + "help, the pack may need more memory than this PC has free."),
+                hasLog ? Texts.Now.Crashed(name, exitCode) : Texts.Now.CrashedEarly(name, exitCode),
                 pack: pack.Id,
                 file: hasLog ? log : pack.GameFolder);
         }

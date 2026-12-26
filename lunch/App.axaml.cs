@@ -1,3 +1,4 @@
+using lunch.Languages;
 using System;
 using System.Linq;
 using Avalonia;
@@ -7,6 +8,7 @@ using Avalonia.Data.Core.Plugins;
 using Avalonia.Markup.Xaml;
 using lunch.Models.Events;
 using lunch.Models.Packs;
+using lunch.Persistence;
 using lunch.ViewModels;
 using lunch.Views;
 using Microsoft.Extensions.DependencyInjection;
@@ -29,6 +31,9 @@ namespace lunch
             if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
             {
                 var viewModel = services.GetRequiredService<MainWindowViewModel>();
+
+                // The one file that is worth waiting for, so that the window never opens in another language.
+                viewModel.UseLanguage(services.GetRequiredService<Settings>().ReadAsync().GetAwaiter().GetResult());
                 desktop.MainWindow = new MainWindow
                 {
                     DataContext = viewModel,
@@ -38,7 +43,7 @@ namespace lunch
                 desktop.Exit += (_, _) => services.Dispose();
 
                 // Comes after the window, which shows every event from here on.
-                services.GetRequiredService<EventLog>().Info("lunch was started.");
+                services.GetRequiredService<EventLog>().Info(Texts.Now.LunchStarted);
 
                 // Not waited for, so the window opens right away.
                 _ = services.GetRequiredService<InstalledPacks>().CleanUpAsync();
