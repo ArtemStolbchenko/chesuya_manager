@@ -1,9 +1,12 @@
-﻿using lunch.Models.Modpacks;
+﻿using Avalonia.Threading;
+using lunch.Models.Events;
+using lunch.Models.Modpacks;
 using lunch.Persistence.Files;
 using lunch.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -12,11 +15,17 @@ namespace lunch
 {
     internal static class ServiceCollectionExtensions
     {
+        private static string LunchFolder => Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "lunch");
+
         public static IServiceCollection AddServices(this IServiceCollection services)
         {
 
             return services
                 //.AddFileServiceImplementations()
+                .AddSingleton(_ => new EventLog(Path.Combine(LunchFolder, "events.jsonl")))
+                .AddSingleton<RunOnUiThread>(action => Dispatcher.UIThread.Post(action))
+                .AddSingleton<EventLogViewModel>()
                 .AddTransient<MainWindowViewModel>()
                 .AddSingleton<IFileUpdateQueue, TickingFileUpdateQueue>()
                 .AddTransient<IModpackService, ModpackService>()

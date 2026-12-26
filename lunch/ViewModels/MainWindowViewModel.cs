@@ -11,9 +11,11 @@ namespace lunch.ViewModels
     {
         public string StatusMessage { get; set; } = "Ready";
         public ICommand PlayCommand { get; }
+        public EventLogViewModel EventLog { get; }
         
-        public MainWindowViewModel()
+        public MainWindowViewModel(EventLogViewModel eventLog)
         {
+            EventLog = eventLog;
             PlayCommand = new RelayCommand(Play);
         }
 

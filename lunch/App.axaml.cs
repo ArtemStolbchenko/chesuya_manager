@@ -5,6 +5,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Data.Core;
 using Avalonia.Data.Core.Plugins;
 using Avalonia.Markup.Xaml;
+using lunch.Models.Events;
 using lunch.ViewModels;
 using lunch.Views;
 using Microsoft.Extensions.DependencyInjection;
@@ -26,12 +27,16 @@ namespace lunch
             var services = servicesCollection.BuildServiceProvider();
             if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
             {
-
-
                 desktop.MainWindow = new MainWindow
                 {
                     DataContext = services.GetRequiredService<MainWindowViewModel>(),
                 };
+
+                // Saves the last events before lunch closes.
+                desktop.Exit += (_, _) => services.Dispose();
+
+                // Comes after the window, which shows every event from here on.
+                services.GetRequiredService<EventLog>().Info("lunch was started.");
             }
 
             base.OnFrameworkInitializationCompleted();
