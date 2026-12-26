@@ -97,11 +97,20 @@
                                          DataContext="{Binding Blueprints}"/>
             </Grid>
 
-            <Button Grid.Row="2"
-                    Content="What lunch did"
-                    Command="{Binding EventLog.OpenCommand}"
-                    Background="{DynamicResource SystemControlBackgroundAltHighBrush}"
-                    HorizontalAlignment="Center"/>
+            <StackPanel Grid.Row="2"
+                        Orientation="Horizontal"
+                        Spacing="8"
+                        HorizontalAlignment="Center">
+                <Button Content="Make a blueprint"
+                        Command="{Binding NewBlueprint.OpenCommand}"
+                        Background="{DynamicResource SystemControlBackgroundAltHighBrush}"/>
+                <Button Content="What lunch did"
+                        Command="{Binding EventLog.OpenCommand}"
+                        Background="{DynamicResource SystemControlBackgroundAltHighBrush}"/>
+            </StackPanel>
+
+            <views:NewBlueprintView Grid.RowSpan="3"
+                                    DataContext="{Binding NewBlueprint}"/>
 
             <views:EventLogView Grid.RowSpan="3"
                                 DataContext="{Binding EventLog}"/>

@@ -42,6 +42,9 @@ without having seen it pass.
   assets and Java for 64-bit Windows. The exact Java is chosen in `JavaLists`. Each kind of
   loader has an `ILoaderInstaller`, like `NeoForge`, which runs the steps of an `InstallerJar`.
   `StartCommand` is what Windows is asked to start
+- `lunch/Domain/Creating`: turns a game folder into a blueprint. `BlueprintMaker` does it,
+  `FolderScan` knows what never goes in, `PrivateThings` finds names and secrets, and
+  `Modrinth` looks files up by hash. `OfficialVersions` in `Games` finds the versions to lock
 - `lunch/Domain/Internet`: `Network`, the only code that may open a connection, and
   `GitCopy`, the copy of a git repo that it fetches into. A
   test fails if other code uses `System.Net` or `LibGit2Sharp`

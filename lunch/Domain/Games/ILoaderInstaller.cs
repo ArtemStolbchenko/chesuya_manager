@@ -18,6 +18,9 @@ namespace lunch.Models.Games
         /// <summary>Why this loader can't be installed for this Minecraft, or null if it can.</summary>
         string? WhyRefused(string minecraftVersion);
 
+        /// <summary>The official address of the installer for one exact version of the loader.</summary>
+        Uri InstallerAddress(string minecraftVersion, string loaderVersion);
+
         /// <summary>
         /// Reads what an installer needs and makes. Changes nothing, so it also tells what an
         /// installed pack should have.

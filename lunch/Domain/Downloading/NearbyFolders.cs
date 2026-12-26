@@ -77,9 +77,18 @@ namespace lunch.Models.Downloading
             }
         }
 
+        /// <summary>Where XMCL usually keeps its game folders, or null if it isn't on this PC.</summary>
+        public string? FindXmclInstances() =>
+            ReadXmclRoot([]) is { } root && Path.Combine(root, "instances") is var instances && Directory.Exists(instances)
+                ? instances
+                : null;
+
+        private string? ReadXmclRoot(ICollection<string> troubles) =>
+            Read(Path.Combine(appData, "xmcl", "root"), text => text.Trim(), troubles);
+
         private IEnumerable<NearbyFolder> ListXmcl(ICollection<string> troubles)
         {
-            var root = Read(Path.Combine(appData, "xmcl", "root"), text => text.Trim(), troubles);
+            var root = ReadXmclRoot(troubles);
 
             // Only the known folders, because the player can choose any place for XMCL's data.
             if (root is not null && Path.IsPathFullyQualified(root))

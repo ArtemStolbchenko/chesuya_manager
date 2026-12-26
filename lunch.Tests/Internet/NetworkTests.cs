@@ -80,8 +80,29 @@ namespace lunch.Tests.Internet
             await Assert.ThrowsAsync(expected, () => network.OpenAsync(Address));
         }
 
+        [Theory]
+        [InlineData(HttpStatusCode.ServiceUnavailable, 3)]
+        [InlineData(HttpStatusCode.NotFound, 1)]
+        public async Task Text_is_asked_for_again_if_the_failure_may_pass(HttpStatusCode status, int expected)
+        {
+            var asked = 0;
+            using var broken = Network(() => new HttpResponseMessage(asked++ < 5 ? status : HttpStatusCode.OK), online: true);
+
+            await Assert.ThrowsAsync<NetworkException>(() => broken.ReadTextAsync(Address));
+            Assert.Equal(expected, asked);
+
+            asked = 0;
+            using var recovers = Network(
+                () => asked++ == 0
+                    ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
+                    : new HttpResponseMessage { Content = new StringContent("abc") },
+                online: true);
+
+            Assert.Equal("abc", await recovers.ReadTextAsync(Address, "{}"));
+        }
+
         private static Network Network(Func<HttpResponseMessage> answer, bool online) =>
-            new(new FakeServer(answer), () => Task.FromResult(online));
+            new(new FakeServer(answer), () => Task.FromResult(online), textPauses: [TimeSpan.Zero, TimeSpan.Zero]);
 
         private sealed class FakeServer(Func<HttpResponseMessage> answer) : HttpMessageHandler
         {
