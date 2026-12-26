@@ -49,8 +49,8 @@ blueprints/
     "sha1": "<its hash>"
   },
   "loader": {
-    "type": "forge",
-    "version": "47.2.0",
+    "type": "neoforge",
+    "version": "<exact version>",
     "url": "<official address of its installer or profile>",
     "sha1": "<its hash>"
   },
@@ -83,45 +83,76 @@ A pack must keep running on exactly the Minecraft and loader it was built with.
 The Minecraft jar itself is not in the blueprint, because Mojang's terms don't
 allow giving copies of the game to others. The hash guarantees the same file.
 
-## Where game files come from
+## Getting game files
 
-lunch tries these in order and accepts a file only if its hash matches, so it
-doesn't matter which one answers:
+This part depends on servers and formats we don't control, so it will break
+sometimes. The rule is that when it does, only this part breaks.
 
-1. **This PC**: other packs, lunch's shared folder, XMCL and `.minecraft`.
-2. **The official address** saved in the blueprint: Mojang for the game, the
-   loader's own server for the loader.
-3. **A backup copy** in the blueprint repo. Loader files only, and only if that
-   loader's licence allows it. Never the Minecraft jar.
-4. **Extra mirrors** from the settings. None are set by default.
+### One door
 
-Java comes from Mojang, or from Eclipse Temurin if Mojang doesn't answer.
+All of it lives in one module, `GameFiles`. The rest of lunch can ask it for one
+thing:
 
-A weekly GitHub Actions job checks that every file our blueprints need can still
-be downloaded and still matches its hash, so we hear about a dead link before a
-friend does.
+> Prepare this exact Minecraft and loader in this folder.
 
-## Minecraft versions and loaders
+The answer is either a complete, checked version, or an error that says what
+failed. Nothing outside the module knows about addresses, hashes, mirrors or
+installers. Inside, there are two kinds of replaceable parts:
 
-Any Minecraft release and any loader version should work. lunch has no list of
-supported versions. It knows ways to install a loader instead:
+- **File source**: given a file's hash and address, tries to get it.
+- **Loader installer**: given checked files, sets up one kind of loader.
 
-| Way | Used by |
+A server moving or a loader changing its format means changing one of these parts
+and nothing else. For example, NeoForge for 1.20.1 is published under a different
+name than all later versions. Only the NeoForge part knows that.
+
+### What it guarantees
+
+- **Nothing unchecked is used.** Every file must match its known hash.
+- **All or nothing.** Files are prepared in a temporary folder and moved into the
+  pack only when everything is complete and checked. A failure, a crash or
+  closing lunch halfway leaves the pack as it was.
+- **Installed packs are safe.** Play doesn't use the network for game files, so
+  no outage can break a pack that already works.
+- **No endless waiting.** Downloads have time limits, retry a few times, continue
+  where they stopped, and then move on to the next source.
+- **Clear errors.** The message names the file, the sources tried and what each
+  one answered. A log file has the details.
+- **Trying again is always safe.** Files that already passed are kept.
+
+### How we know it holds
+
+Tests run on every pull request, without the internet, using fake sources that
+fail on purpose: server down, very slow, connection cut halfway, wrong file,
+disk full, lunch closed halfway. After each one, the pack must be unchanged and
+the error readable.
+
+A separate weekly job uses the real servers. It installs what our blueprints need
+and reports a dead link or changed format before a friend runs into it. It never
+blocks a pull request.
+
+### First version
+
+Only what Chesuya needs:
+
+- **Sources**: this PC (other packs, XMCL, `.minecraft`), then the official
+  address saved in the blueprint.
+- **Loader**: NeoForge for Minecraft 1.20.1.
+- **Java**: from Mojang.
+
+### Later, as new parts
+
+- **Sources**: a backup of loader files in the blueprint repo where the licence
+  allows it (never the Minecraft jar), extra mirrors from the settings, and
+  Eclipse Temurin for Java.
+- **Loaders**: any Minecraft release and loader version should be possible.
+
+| Kind of installer | Used by |
 |---|---|
-| Ready-made launch profile | Fabric, Quilt |
 | Installer jar with a list of steps | NeoForge, Forge for Minecraft 1.13 and newer |
+| Ready-made launch profile | Fabric, Quilt |
 | Old installer or zip | Forge for older Minecraft |
-| Already installed version folder | Anything else |
-
-- Each loader is an entry in a settings file: its name, addresses and which way
-  it uses. A new loader that uses a known way needs a new entry, not new code.
-- The last row is the safety net. Loaders install themselves into the official
-  launcher as a version folder in a common format, and lunch can start any such
-  folder. A brand new loader works that way until it gets its own entry.
-- lunch carries out the installer's steps itself, because many older installers
-  can't install the game client without opening a window.
-- GitHub Actions installs a spread of old and new versions with each loader to
-  catch breakage. Starting the game still needs a real PC.
+| Already installed version folder | Anything else, including loaders that don't exist yet |
 
 ## Folders on the PC
 
@@ -201,34 +232,28 @@ anyone holding it can overwrite or delete every blueprint.
 
 ## Plan
 
-One pull request each, in this order:
+One pull request each, in this order. Steps 1 to 9 make the first usable version.
 
 1. Test project, plus reading and checking `blueprint.json`
 2. Download and refresh a blueprint repo
 3. Install and update a pack's files, following the table above
 4. Fix saving, and use it for the username and selected pack
-5. Get game files from several places, checked by hash
-6. Start vanilla Minecraft and any already installed version folder
-7. Install Fabric and Quilt
-8. Install NeoForge and newer Forge
-9. Install older Forge
-10. Connect it all to the window: pack list, username, Update, Play
-11. Create a new pack
-12. Import from XMCL
-13. Import from `.minecraft`
+5. `GameFiles`: the module, its two first sources and the failure tests
+6. `GameFiles`: complete vanilla Minecraft with Java, plus the weekly job
+7. `GameFiles`: NeoForge for 1.20.1
+8. Start the game with a username
+9. Connect it all to the window: pack list, username, Update, Play
 
-Steps 7 to 9 can be reordered: whichever loader Chesuya uses goes first, and
-step 10 can follow right after it.
+After that:
 
-Step 6 plans to use the CmlLib.Core library (MIT) for downloading libraries and
-starting the game. Steps 7 to 9 don't depend on its loader add-ons, so their
-version limits don't become ours. Step 6 needs a real test on Windows.
+10. Create a new pack
+11. Import from XMCL
+12. Import from `.minecraft`
+13. More loaders and sources, when someone needs them
+
+The CmlLib.Core library (MIT) may be used inside `GameFiles` and for starting the
+game, but never outside those two places, so it can be replaced. Step 8 needs a
+real test on Windows.
 
 Blueprints live in the `chesuya` repo during testing and move to a new repo
 before lunch is handed out. The repo address is a setting, not hardcoded.
-
-## Open questions
-
-1. Which Minecraft version and mod loader does Chesuya use? It decides which
-   loader is built first.
-2. Is the app called lunch or Chesuya Manager? It decides the folder name above.

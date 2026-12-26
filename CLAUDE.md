@@ -1,8 +1,12 @@
 # chesuya_manager ("lunch")
 
-Desktop launcher that installs and updates Minecraft modpacks. The first target
-is the `chesuya` pack, cloned from GitHub. C# / .NET 9, Avalonia 12,
-CommunityToolkit.Mvvm, LibGit2Sharp.
+Desktop launcher that installs, updates and starts Minecraft modpacks. The app is
+called lunch. Chesuya is one modpack, the first one it is tested with. C# /
+.NET 9, Avalonia 12, CommunityToolkit.Mvvm, LibGit2Sharp.
+
+`SPEC.md` says what to build, in what order, and what the words mean. Read it
+before working on a feature. If the spec turns out wrong or unclear, ask instead
+of guessing.
 
 ## Commands
 
