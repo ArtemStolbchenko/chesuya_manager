@@ -57,6 +57,14 @@ namespace lunch.Tests.Blueprints
         public void Dispose() => Directory.Delete(root, recursive: true);
 
         [Fact]
+        public void Rejects_a_field_that_is_written_twice()
+        {
+            Write(ValidJson.Replace("\"memoryMb\": 6144", "\"loader\": null, \"memoryMb\": 6144"));
+
+            AssertRejected("\"loader\" is in there twice");
+        }
+
+        [Fact]
         public void Reads_every_field()
         {
             Write(ValidJson);

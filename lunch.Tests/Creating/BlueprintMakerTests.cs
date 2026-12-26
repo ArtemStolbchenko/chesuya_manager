@@ -297,6 +297,49 @@ namespace lunch.Tests.Creating
             Assert.Contains("doesn't look like a game folder", GameFolder.Read(Path.GetDirectoryName(game)!).Problem);
         }
 
+        [Theory]
+        [InlineData("server/world/level.dat")]
+        [InlineData("server/ops.json")]
+        [InlineData("server/mods/known.jar")]
+        [InlineData("world-backup/level.dat")]
+        [InlineData(".sl_password")]
+        [InlineData("config/voicechat/username-cache.json")]
+        [InlineData("config/voicechat/player-volumes.properties")]
+        [InlineData(".gitignore")]
+        [InlineData("mods/.gitignore")]
+        public async Task Left_by_launchers_mods_and_git_stays_out(string path)
+        {
+            Write(path, "content");
+            Write("config/kept.toml", "a = 1");
+
+            await MakeAsync();
+
+            Assert.Equal(["config/kept.toml"], Files());
+        }
+
+        [Fact]
+        public async Task Names_that_the_voice_chat_remembers_are_looked_for()
+        {
+            Write("config/voicechat/username-cache.json", """{"069a79f4-44e9-4726-a5be-fca90e38aaf5":"Friend_1"}""");
+            Write("config/a.toml", "owner = \"Friend_1\"");
+
+            await MakeAsync();
+
+            Assert.Empty(Files());
+        }
+
+        [Fact]
+        public async Task Every_line_with_something_private_is_pointed_out()
+        {
+            Write("config/a.toml", "# Token: Required for the bot\nx = 1\nbotToken = \"MTAabcdefgh\"");
+            Write("config/many.toml", string.Join('\n', Enumerable.Repeat("password = \"hunter22\"", 12)));
+
+            var found = Section(await MakeAsync(), "May have something private in them");
+
+            Assert.Contains(found, line => line.EndsWith("(lines 1, 3)"));
+            Assert.Contains(found, line => line.EndsWith("(lines 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, +2)"));
+        }
+
         [RealServersFact]
         public async Task Real_servers_know_the_versions_and_a_mod()
         {

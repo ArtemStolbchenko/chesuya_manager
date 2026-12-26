@@ -163,15 +163,23 @@ namespace lunch.Models.Blueprints
         /// <summary>One text, or a list of them.</summary>
         public IReadOnlyList<string>? OptionalTexts(string name) => Find(name) is null ? null : RequiredTexts(name);
 
-        /// <summary>Without this, a typo such as "loadr" would silently remove the loader.</summary>
+        /// <summary>
+        /// Without this, a typo such as "loadr" would silently remove the loader. So would a second "loader",
+        /// because only one of them can be read.
+        /// </summary>
         public void RejectUnknown(params string[] known)
         {
+            var seen = new HashSet<string>();
+
             foreach (var property in element.EnumerateObject())
             {
                 if (!known.Contains(property.Name))
                 {
                     throw Invalid(property.Name, Texts.Now.UnknownField);
                 }
+
+                if (!seen.Add(property.Name))
+                    throw Invalid(property.Name, Texts.Now.WrittenTwice);
             }
         }
 

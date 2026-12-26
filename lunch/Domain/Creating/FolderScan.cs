@@ -39,6 +39,10 @@ namespace lunch.Models.Creating
             ["simplebackups"] = Worlds,
             ["ftbbackups"] = Worlds,
             ["ftbbackups2"] = Worlds,
+
+            // XMCL can run a server from a game folder, and links or copies a world into it.
+            ["server"] = Worlds,
+            ["world-backup"] = Worlds,
             ["screenshots"] = Pictures,
             ["replay_recordings"] = Pictures,
             ["replay_videos"] = Pictures,
@@ -76,6 +80,14 @@ namespace lunch.Models.Creating
             ["banned-ips.json"] = Private,
             ["banned-players.json"] = Private,
             ["essential"] = Private,
+
+            // Simple Voice Chat remembers the names of everybody whose volume was changed.
+            ["config/voicechat/username-cache.json"] = Private,
+            ["config/voicechat/player-volumes.properties"] = Private,
+
+            // SimpleLogin keeps the player's password in it.
+            [".sl_password"] = Private,
+
             ["stats"] = Private,
             ["local"] = Private,
             ["journeymap/data"] = Private,
@@ -177,6 +189,10 @@ namespace lunch.Models.Creating
 
             if (name.EndsWith(".disabled") && path.StartsWith("mods/", StringComparison.OrdinalIgnoreCase))
                 return Texts.Now.ModSwitchedOff;
+
+            // Git would obey it in the blueprint too, and leave files out without a word.
+            if (name is ".gitignore" or ".gitattributes")
+                return Texts.Now.OfGit;
 
             return name is "thumbs.db" or "desktop.ini" or ".ds_store" ? Texts.Now.OfTheSystem : null;
         }
